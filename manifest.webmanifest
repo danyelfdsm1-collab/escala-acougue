@@ -1,0 +1,19 @@
+{
+  "name": "Escala 5x2 do Açougue",
+  "short_name": "Escala Açougue",
+  "description": "Monta a escala 5x2 do açougue, confere as regras e mostra quando chamar diarista.",
+  "lang": "pt-BR",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#edf0f1",
+  "theme_color": "#8a1c2b",
+  "categories": ["business", "productivity"],
+  "icons": [
+    { "src": "icones/icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icones/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icones/icone-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

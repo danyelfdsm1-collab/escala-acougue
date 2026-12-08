@@ -1,0 +1,717 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Escala 5x2 do Açougue</title>
+<meta name="description" content="Monta a escala 5x2 do açougue, confere as regras e mostra quando chamar diarista.">
+<meta name="theme-color" content="#8a1c2b" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#12171a" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icones/icone-192.png">
+<link rel="apple-touch-icon" href="icones/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Escala Açougue">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" defer></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Layout: balcão de inox — configuração em blocos à esquerda, escala e diaristas à direita; empilha no celular */
+:root{
+  --bg:#edf0f1; --surface:#ffffff; --ink:#1b2226; --muted:#5b676e; --line:#d3d9dc;
+  --accent:#8a1c2b; --accent-soft:#f6e6e8; --off:#e4e8ea;
+  --ok:#2f7d4f; --ok-soft:#e3f1e8; --warn:#9a6200; --warn-soft:#fbefd6; --bad:#b3261e; --bad-soft:#fbe4e2;
+  --f-display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+  --f-body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#12171a; --surface:#1b2226; --ink:#e6ebed; --muted:#9aa6ac; --line:#2e383d;
+  --accent:#e2687e; --accent-soft:#3a1f25; --off:#252e33;
+  --ok:#6cc495; --ok-soft:#1d3127; --warn:#f0b54a; --warn-soft:#3a2e15; --bad:#ff8a80; --bad-soft:#3d1f1d; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#12171a; --surface:#1b2226; --ink:#e6ebed; --muted:#9aa6ac; --line:#2e383d;
+  --accent:#e2687e; --accent-soft:#3a1f25; --off:#252e33;
+  --ok:#6cc495; --ok-soft:#1d3127; --warn:#f0b54a; --warn-soft:#3a2e15; --bad:#ff8a80; --bad-soft:#3d1f1d; color-scheme:dark}
+
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:14px;line-height:1.5;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 48px}
+.wrap{max-width:1280px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;border-bottom:3px solid var(--accent);padding-bottom:12px}
+h1{font-family:var(--f-display);font-weight:700;font-size:2.4rem;line-height:1;margin:0;letter-spacing:.01em;text-wrap:balance}
+h1 small{display:block;font-family:var(--f-body);font-weight:500;font-size:.85rem;color:var(--muted);letter-spacing:0;margin-top:6px}
+h2{font-family:var(--f-display);font-weight:600;font-size:1.35rem;margin:0;letter-spacing:.02em;text-transform:uppercase}
+h3{font-size:.95rem;margin:0}
+.tag{font-family:var(--f-mono);font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.grid{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.panel-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+label{font-size:.8rem;color:var(--muted);display:flex;flex-direction:column;gap:4px}
+input,select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:6px 8px;min-width:0;width:100%}
+input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent)}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.fields .full{grid-column:1/-1}
+button{font:inherit;font-weight:600;border-radius:4px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:6px 12px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--surface)}
+button.link{border:none;background:none;color:var(--muted);padding:2px 6px;font-weight:500}
+button.link:hover{color:var(--bad)}
+.scroll{overflow-x:auto;min-width:0}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:4px 6px;text-align:center;border-bottom:1px solid var(--line)}
+th{font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:600}
+td.l,th.l{text-align:left}
+.dem input{width:46px;text-align:center;padding:4px}
+.team-row{display:grid;grid-template-columns:minmax(0,1fr) 120px auto auto;gap:6px;align-items:center}
+.team-row .q{display:flex;align-items:center;gap:4px;font-size:.72rem;color:var(--muted);white-space:nowrap}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:12px 14px}
+.tile b{display:block;font-family:var(--f-display);font-size:2rem;line-height:1.1;font-variant-numeric:tabular-nums}
+.tile span{font-size:.78rem;color:var(--muted)}
+.tile.hot{border-color:var(--warn);background:var(--warn-soft)}
+.tile.hot b{color:var(--warn)}
+.recs{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.rec{border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:4px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;background:var(--surface)}
+.rec.diar{border-left-color:var(--warn)}
+.rec.efet{border-left-color:var(--accent)}
+.rec p{margin:0;font-size:.85rem}
+.pill{display:inline-block;font-size:.7rem;font-weight:600;padding:1px 8px;border-radius:99px;text-transform:uppercase;letter-spacing:.04em}
+.pill.ok{background:var(--ok-soft);color:var(--ok)}
+.pill.warn{background:var(--warn-soft);color:var(--warn)}
+.pill.efet{background:var(--accent-soft);color:var(--accent)}
+.alerts{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.alerts li{padding:8px 10px;border-radius:4px;font-size:.84rem}
+.alerts .bad{background:var(--bad-soft);color:var(--bad)}
+.alerts .warn{background:var(--warn-soft);color:var(--warn)}
+.alerts .info{background:var(--off);color:var(--ink)}
+.weeks{display:flex;gap:6px;flex-wrap:wrap}
+.weeks button[aria-pressed=true]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.sched td{font-family:var(--f-mono);font-size:.78rem;min-width:44px}
+.sched td.l{font-family:var(--f-body);font-size:.84rem;white-space:nowrap}
+.c-T{color:var(--ink)}
+.c-F{background:var(--off);color:var(--muted)}
+.c-FD{background:var(--accent-soft);color:var(--accent);font-weight:700}
+.c-X{color:var(--muted);background:repeating-linear-gradient(45deg,var(--off) 0 4px,transparent 4px 8px)}
+tr.role-h td{background:var(--bg);font-family:var(--f-display);font-size:1rem;text-transform:uppercase;letter-spacing:.04em;text-align:left;font-weight:600}
+tr.sum td{font-size:.74rem;color:var(--muted)}
+tr.gap td.g{background:var(--warn-soft);color:var(--warn);font-weight:700}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:.78rem;color:var(--muted)}
+.legend i{display:inline-block;width:22px;text-align:center;font-style:normal;font-family:var(--f-mono);border-radius:3px;margin-right:4px}
+.note{font-size:.8rem;color:var(--muted);margin:0}
+.law{font-size:.82rem;display:flex;flex-direction:column;gap:6px}
+.law p{margin:0}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.example{font-size:.75rem;background:var(--warn-soft);color:var(--warn);padding:2px 8px;border-radius:99px}
+.report{background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--accent);border-radius:6px;padding:20px;display:flex;flex-direction:column;gap:18px}
+.report h2{font-size:1.7rem}
+.report h3{font-family:var(--f-display);font-size:1.2rem;text-transform:uppercase;letter-spacing:.03em;margin-bottom:4px}
+.report p,.report li{max-width:78ch;margin:0 0 6px}
+.report ul{margin:0;padding-left:20px}
+.rp-role{border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:6px}
+.calc{font-family:var(--f-mono);font-size:.8rem;background:var(--bg);border-radius:4px;padding:8px 10px;overflow-x:auto;white-space:pre}
+.scens{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.scen{border:1px solid var(--line);border-radius:6px;padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.scen.best{border:2px solid var(--ok)}
+.scen dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:0;font-size:.85rem}
+.scen dt{color:var(--muted)}.scen dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.scen-grid{border-top:1px solid var(--line);padding-top:12px}
+details summary{cursor:pointer;font-weight:600}
+.weeks-stack{display:flex;flex-direction:column;gap:16px}
+.week-block h4{font-family:var(--f-display);font-size:1.1rem;margin:0 0 4px;letter-spacing:.02em}
+.week-block h4 .pill{margin-left:6px;vertical-align:middle}
+.pdf-msg{font-size:.8rem;color:var(--muted)}
+.report.pdf{border:none;border-radius:0;padding:0 6px;width:700px;max-width:700px;margin:0;font-size:12px;gap:14px}
+.report.pdf .scroll{overflow:visible}
+.report.pdf p,.report.pdf li{max-width:none}
+.report.pdf .calc{white-space:pre-wrap;overflow:visible;font-size:.72rem}
+.report.pdf p,.report.pdf li,.report.pdf h3{break-inside:avoid;page-break-inside:avoid}
+.report.pdf .sec-cen{break-before:page;page-break-before:always}
+.report.pdf .scens{display:block}
+.report.pdf .scen{margin-bottom:10px;gap:6px}
+.report.pdf .scen dl{grid-template-columns:repeat(3,max-content minmax(0,1fr));gap:3px 10px}
+.report.pdf .scen dd{text-align:left;white-space:nowrap}
+.report.pdf .scen dd.ct{grid-column:2/-1;white-space:normal}
+.report.pdf .scen button{display:none}
+.report.pdf table{table-layout:fixed;width:100%}
+.report.pdf .sched td,.report.pdf .sched th{min-width:0;padding:3px 2px;font-size:.68rem}
+.report.pdf .sched td.l,.report.pdf .sched th.l{width:140px;white-space:normal;font-size:.72rem}
+.report.pdf summary{list-style:none;font-family:var(--f-display);font-size:1rem}
+.report.pdf summary::-webkit-details-marker{display:none}
+@media (max-width:520px){.team-row{grid-template-columns:minmax(0,1fr) 100px;}.fields{grid-template-columns:minmax(0,1fr)}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <h1>Escala 5x2 do Açougue<small>Monta a escala sem 6x1, respeita o repouso aos domingos e mostra quando chamar diarista.</small></h1>
+    <div class="toolbar">
+      <span class="example" id="exampleBadge">Equipe de exemplo</span>
+      <button id="btnReport" type="button" class="primary">Relatório</button>
+      <button id="btnCopy" type="button">Copiar escala (Excel)</button>
+      <button id="btnReset" type="button" class="link">Restaurar exemplo</button>
+    </div>
+  </header>
+
+  <section class="report" id="report" hidden aria-live="polite"></section>
+
+  <div class="grid">
+    <div class="col">
+      <section class="panel">
+        <div class="panel-head"><h2>Regras</h2><span class="tag">EC 141/2026</span></div>
+        <div class="fields">
+          <label>Limite semanal
+            <select id="limite"><option value="42">42 h (1ª etapa, 16/12/2026)</option><option value="40">40 h (2ª etapa)</option></select>
+          </label>
+          <label>Jornada diária (sem intervalo)
+            <input id="turno" type="time" step="60">
+          </label>
+          <label>1ª semana (segunda-feira)
+            <input id="inicio" type="date">
+          </label>
+          <label>Semanas na escala
+            <select id="semanas"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>8</option></select>
+          </label>
+          <label>Encargos sobre salário (%)
+            <input id="encargos" type="number" min="0" max="200" step="1">
+          </label>
+        </div>
+        <div class="scroll">
+          <table>
+            <thead><tr><th class="l">Função</th><th>Diária (R$)</th><th>Salário efetivo (R$)</th><th></th></tr></thead>
+            <tbody id="custos"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2>Funcionamento e demanda</h2><span class="tag">pessoas por dia</span></div>
+        <div class="scroll">
+          <table class="dem"><thead id="demHead"></thead><tbody id="demBody"></tbody></table>
+        </div>
+        <p class="note">Desmarque "Aberto" nos dias em que o açougue fecha. Dia fechado já conta como folga para todos.</p>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2>Equipe</h2><span class="tag" id="teamCount"></span></div>
+        <div id="team" style="display:flex;flex-direction:column;gap:6px"></div>
+        <div class="toolbar">
+          <input id="newName" placeholder="Nome" style="flex:1 1 120px;width:auto">
+          <select id="newRole" style="flex:0 0 130px;width:auto"></select>
+          <button id="btnAdd" type="button" class="primary">Adicionar</button>
+        </div>
+        <p class="note">Marque "Dom. 15 dias" para quem tem direito a folga em domingo alternado (CLT, art. 386, para mulheres). Os demais folgam ao menos um domingo a cada 3 semanas (Lei 10.101/2000, art. 6º, parágrafo único).</p>
+      </section>
+    </div>
+
+    <div class="col">
+      <div class="tiles" id="tiles"></div>
+
+      <section class="panel">
+        <div class="panel-head"><h2>Diaristas: o que fazer</h2><span class="tag">por função</span></div>
+        <div class="recs" id="recs"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2>Conferência legal</h2></div>
+        <ul class="alerts" id="alerts"></ul>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Escala</h2>
+          <div class="weeks" id="weeks"></div>
+        </div>
+        <div class="legend">
+          <span><i class="c-T">T</i>trabalha</span>
+          <span><i class="c-F">F</i>folga</span>
+          <span><i class="c-FD">FD</i>folga no domingo</span>
+          <span><i class="c-X">–</i>loja fechada</span>
+          <span><i style="background:var(--warn-soft);color:var(--warn)">+1</i>diarista necessário</span>
+        </div>
+        <div class="scroll"><table class="sched" id="sched"></table></div>
+      </section>
+
+      <section class="panel law">
+        <div class="panel-head"><h2>Base legal usada</h2></div>
+        <p><b>5x2 e limite semanal:</b> dois dias de descanso por semana e 42 h (depois 40 h), sem redução de salário, conforme a EC 141/2026 descrita no projeto FolgaCerta. Conferir o texto oficial antes de aplicar.</p>
+        <p><b>Folgas separadas (regra da escala):</b> as duas folgas da semana não caem em dias seguidos, nem na virada de domingo para segunda. A única exceção é sábado e domingo juntos. É uma escolha de organização, não uma exigência da lei.</p>
+        <p><b>Repouso a cada 7 dias:</b> a escala não deixa ninguém trabalhar mais de 6 dias seguidos, nem na virada da semana (CF, art. 7º, XV; OJ 410 da SDI-1 do TST).</p>
+        <p><b>Domingos no comércio:</b> folga coincidindo com domingo ao menos 1 vez a cada 3 semanas (Lei 10.101/2000, art. 6º, p.u.); para mulheres, revezamento quinzenal (CLT, art. 386). Trabalho em feriados depende de convenção coletiva (art. 6º-A). Verificar também a lei municipal.</p>
+        <p><b>Jornada diária acima de 8 h:</b> exige acordo de compensação (CLT, art. 59, §§ 2º e 6º; Súmula 85 do TST). Acima de 6 h, intervalo de 1 h (art. 71) que não entra na jornada.</p>
+        <p><b>Diarista:</b> se a falta se repete toda semana, a necessidade é permanente e a contratação "por dia" pode gerar vínculo de emprego (CLT, art. 3º). Para demanda fixa, prefira efetivo ou contrato intermitente escrito (arts. 443, § 3º, e 452-A, com convocação ao menos 3 dias corridos antes).</p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+const DIAS=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
+const FUNCOES_PADRAO=()=>[{id:'acougueiro',nome:'Açougueiro'},{id:'balconista',nome:'Balconista'},{id:'caixa',nome:'Caixa'}];
+let ROLES=FUNCOES_PADRAO();
+const KEY='escala-acougue-v1';
+
+function proxSegunda(){const d=new Date();d.setHours(12,0,0,0);const w=(d.getDay()+6)%7;d.setDate(d.getDate()+(w===0?0:7-w));return d.toISOString().slice(0,10);}
+function exemplo(){return{
+  exemplo:true,funcoes:FUNCOES_PADRAO(),limite:42,turno:'08:24',inicio:proxSegunda(),semanas:4,encargos:68,
+  diaria:{acougueiro:200,balconista:150,caixa:130},
+  salario:{acougueiro:2800,balconista:1900,caixa:1700},
+  aberto:[true,true,true,true,true,true,true],
+  demanda:{acougueiro:[2,2,2,2,3,3,2],balconista:[2,2,2,2,2,3,2],caixa:[1,1,1,1,1,2,1]},
+  equipe:[
+    {nome:'Carlos',funcao:'acougueiro',q:false},{nome:'Edson',funcao:'acougueiro',q:false},{nome:'Marcos',funcao:'acougueiro',q:false},
+    {nome:'Ana',funcao:'balconista',q:true},{nome:'Rafael',funcao:'balconista',q:false},{nome:'Juliana',funcao:'balconista',q:true},
+    {nome:'Patrícia',funcao:'caixa',q:true},{nome:'Lucas',funcao:'caixa',q:false}
+  ]};}
+let S;
+try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){S=null}
+if(!S||!S.equipe||!S.demanda)S=exemplo();
+function syncFuncoes(){
+  if(!Array.isArray(S.funcoes)||!S.funcoes.length)S.funcoes=FUNCOES_PADRAO();
+  S.funcoes.forEach(f=>{if(!S.demanda[f.id])S.demanda[f.id]=[0,0,0,0,0,0,0];if(S.diaria[f.id]==null)S.diaria[f.id]=0;if(S.salario[f.id]==null)S.salario[f.id]=0});
+  ROLES=S.funcoes;
+}
+syncFuncoes();
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+let semanaSel=0;
+
+const $=id=>document.getElementById(id);
+const brl=v=>v.toLocaleString('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:0});
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function minutos(t){const m=/^(\d{1,2}):(\d{2})/.exec(t||'');return m?(+m[1])*60+(+m[2]):0}
+function hhmm(min){return Math.floor(min/60)+'h'+String(min%60).padStart(2,'0')}
+function semanaGlobal(iso){const d=new Date(iso+'T12:00:00');return Math.floor((d.getTime()/86400000+3)/7)} // semanas desde uma segunda de referência
+function dataDia(w,d){const x=new Date(S.inicio+'T12:00:00');x.setDate(x.getDate()+w*7+d);return x.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})}
+
+/* ---------- motor da escala ---------- */
+function gerar(equipe){
+  const sem=+S.semanas, g0=semanaGlobal(S.inicio), aberto=S.aberto;
+  const fechados=[0,1,2,3,4,5,6].filter(d=>!aberto[d]);
+  const res={semanas:[],violacoes:[]};
+  const trail={}; // dias seguidos trabalhados ao fim da semana anterior, por índice
+  const domOff={}; // o domingo da semana anterior foi folga ou loja fechada?
+  // posição para rodízio de domingos, separada por função e por regra
+  // escolhe a fase do rodízio de cada pessoa para espalhar as folgas de domingo da mesma função
+  const fase={};const carga={};
+  equipe.forEach((e,i)=>{trail[i]=0;domOff[i]=false});
+  equipe.map((e,i)=>i).sort((a,b)=>(equipe[b].q?1:0)-(equipe[a].q?1:0)).forEach(i=>{
+    const e=equipe[i],per=e.q?2:3,L=carga[e.funcao]=carga[e.funcao]||[0,0,0,0,0,0];
+    let best=0,bs=1e9;
+    for(let p=0;p<per;p++){const t=L.map((v,k)=>v+(((k-p)%per+per)%per===0?1:0));const s=Math.max(...t)*100+t.reduce((a,b)=>a+b*b,0);if(s<bs){bs=s;best=p}}
+    fase[i]=best;for(let k=0;k<6;k++)if(((k-best)%per+per)%per===0)L[k]++;
+  });
+  for(let w=0;w<sem;w++){
+    const gw=g0+w;
+    const semana={porFuncao:{},grade:{}};
+    ROLES.forEach(r=>{
+      const idx=equipe.map((e,i)=>i).filter(i=>equipe[i].funcao===r.id);
+      const dem=S.demanda[r.id];
+      const trab=DIAS.map((_,d)=>aberto[d]?idx.length:0);
+      const forca=i=>{const per=equipe[i].q?2:3;return aberto[6]&&(((gw%6)-fase[i])%per+per)%per===0};
+      const ordem=idx.slice().sort((a,b)=>(forca(b)?1:0)-(forca(a)?1:0));
+      ordem.forEach(i=>{
+        const off=new Set(fechados);
+        let need=Math.max(0,2-fechados.length);
+        let fd=false;
+        if(need>0&&forca(i)){off.add(6);trab[6]--;need--;fd=true}
+        const maxPrimeira=6-trail[i]; // a 1ª folga da semana não pode passar deste dia
+        // Regra da escala: duas folgas não podem cair em dias seguidos, salvo sábado + domingo.
+        // Vale também na virada da semana (domingo de folga e segunda de folga).
+        const colada=d=>{
+          const antes=d===0?domOff[i]:off.has(d-1);
+          const depois=d<6&&off.has(d+1);
+          return (antes&&d!==6)||(depois&&d!==5);
+        };
+        while(need>0){
+          const temFolgaCedo=[...off].some(d=>d<=maxPrimeira);
+          let cand=[0,1,2,3,4,5,6].filter(d=>aberto[d]&&!off.has(d));
+          if(need===1&&!temFolgaCedo){const c2=cand.filter(d=>d<=maxPrimeira);if(c2.length)cand=c2}
+          const separadas=cand.filter(d=>!colada(d));
+          if(separadas.length)cand=separadas;        // se não houver opção, a conferência avisa
+          if(!cand.length)break;
+          let best=null,bs=-1e9;
+          cand.forEach(d=>{
+            let s=(trab[d]-dem[d])*10;
+            if((d===5&&off.has(6))||(d===6&&off.has(5)))s+=1; // sábado + domingo juntos é a única emenda permitida
+            if(d===6&&!fd)s+=0.5;                    // domingo é folga valorizada
+            if(s>bs){bs=s;best=d}
+          });
+          off.add(best);trab[best]--;need--;if(best===6)fd=true;
+        }
+        const linha=DIAS.map((_,d)=>!aberto[d]?'X':off.has(d)?(d===6?'FD':'F'):'T');
+        // dias seguidos trabalhados
+        let run=trail[i],maxRun=0;
+        linha.forEach(c=>{if(c==='T'){run++;maxRun=Math.max(maxRun,run)}else run=0});
+        if(maxRun>6)res.violacoes.push(equipe[i].nome+' trabalha '+maxRun+' dias seguidos na semana '+(w+1)+'.');
+        let t=0;for(let d=6;d>=0&&linha[d]==='T';d--)t++;
+        trail[i]=t===7?trail[i]+7:t;
+        domOff[i]=linha[6]!=='T';
+        semana.grade[i]=linha;
+      });
+      const falta=DIAS.map((_,d)=>aberto[d]?Math.max(0,dem[d]-trab[d]):0);
+      semana.porFuncao[r.id]={idx,dem:dem.map((v,d)=>aberto[d]?v:0),trab,falta};
+    });
+    res.semanas.push(semana);
+  }
+  // domingos de folga: confere o intervalo máximo
+  equipe.forEach((e,i)=>{
+    if(!aberto[6])return;
+    const lim=e.q?2:3;let sem=0,pior=0;
+    res.semanas.forEach(s=>{if(s.grade[i]&&s.grade[i][6]==='FD')sem=0;else{sem++;pior=Math.max(pior,sem)}});
+    if(pior>=lim&&res.semanas.length>=lim)res.violacoes.push(e.nome+' fica '+pior+' domingos seguidos sem folga (limite: '+(lim-1)+').');
+  });
+  // folgas em dias seguidos (regra da escala, não da lei): só sábado + domingo pode
+  // folga ao lado de dia de loja fechada não entra na lista: é contada à parte e explicada uma vez
+  res.emendadas=[];res.emendaFechado=0;
+  equipe.forEach((e,i)=>{
+    const seq=res.semanas.flatMap(s=>s.grade[i]||[]);
+    for(let k=0;k+1<seq.length;k++){
+      const a=seq[k],b=seq[k+1];
+      if(a==='T'||b==='T'||(a==='X'&&b==='X')||k%7===5)continue;
+      if(a==='X'||b==='X'){res.emendaFechado++;continue}
+      const w=Math.floor(k/7)+1;
+      res.emendadas.push(e.nome+' folga '+DIAS[k%7]+' e '+DIAS[(k+1)%7]+' seguidos '+(k%7===6?'na virada da semana '+w+' para a '+(w+1):'na semana '+w)+'.');
+    }
+  });
+  return res;
+}
+function diariasPorFuncao(res){
+  const o={};ROLES.forEach(r=>{o[r.id]=res.semanas.reduce((a,s)=>a+s.porFuncao[r.id].falta.reduce((x,y)=>x+y,0),0)});return o;
+}
+
+/* ---------- formulário ---------- */
+function montarForm(){
+  $('limite').value=S.limite;$('turno').value=S.turno;$('inicio').value=S.inicio;$('semanas').value=S.semanas;$('encargos').value=S.encargos;
+  $('custos').innerHTML=ROLES.map(r=>`<tr><td class="l"><input id="fnome-${r.id}" value="${esc(r.nome)}" data-fnome="${r.id}" aria-label="Nome da função"></td>
+    <td><input id="dia-${r.id}" type="number" min="0" step="10" value="${S.diaria[r.id]}" data-k="diaria" data-r="${r.id}" aria-label="Diária ${esc(r.nome)}"></td>
+    <td><input id="sal-${r.id}" type="number" min="0" step="50" value="${S.salario[r.id]}" data-k="salario" data-r="${r.id}" aria-label="Salário ${esc(r.nome)}"></td>
+    <td><button type="button" class="link" data-delf="${r.id}" aria-label="Remover função ${esc(r.nome)}">Remover</button></td></tr>`).join('')+
+    `<tr class="nova-funcao"><td class="l"><input id="nfNome" placeholder="Nova função (ex.: Desossador)" aria-label="Nome da nova função"></td>
+    <td><input id="nfDiaria" type="number" min="0" step="10" placeholder="Diária" aria-label="Diária da nova função"></td>
+    <td><input id="nfSalario" type="number" min="0" step="50" placeholder="Salário" aria-label="Salário da nova função"></td>
+    <td><button type="button" id="btnAddFuncao" class="primary">Inserir</button></td></tr>
+    <tr><td colspan="4" class="l"><span class="note" id="funcMsg" role="status"></span></td></tr>`;
+  $('demHead').innerHTML='<tr><th class="l"></th>'+DIAS.map(d=>`<th>${d}</th>`).join('')+'</tr>';
+  $('demBody').innerHTML='<tr><td class="l">Aberto</td>'+DIAS.map((_,d)=>`<td><input id="ab-${d}" type="checkbox" data-ab="${d}" ${S.aberto[d]?'checked':''} aria-label="Aberto ${DIAS[d]}"></td>`).join('')+'</tr>'+
+    ROLES.map(r=>`<tr><td class="l">${r.nome}</td>`+DIAS.map((_,d)=>`<td><input id="dm-${r.id}-${d}" type="number" min="0" max="20" value="${S.demanda[r.id][d]}" data-dm="${r.id}" data-d="${d}" aria-label="${r.nome} ${DIAS[d]}" ${S.aberto[d]?'':'disabled'}></td>`).join('')+'</tr>').join('');
+  $('newRole').innerHTML=ROLES.map(r=>`<option value="${r.id}">${r.nome}</option>`).join('');
+  montarEquipe();
+}
+function montarEquipe(){
+  $('team').innerHTML=S.equipe.map((e,i)=>`<div class="team-row">
+    <input id="nm-${i}" value="${esc(e.nome)}" data-nm="${i}" aria-label="Nome">
+    <select id="fn-${i}" data-fn="${i}" aria-label="Função">${ROLES.map(r=>`<option value="${r.id}" ${r.id===e.funcao?'selected':''}>${r.nome}</option>`).join('')}</select>
+    <label class="q"><input id="q-${i}" type="checkbox" data-q="${i}" ${e.q?'checked':''}>Dom. 15 dias</label>
+    <button type="button" class="link" data-del="${i}" aria-label="Remover ${esc(e.nome)}">Remover</button></div>`).join('');
+  $('teamCount').textContent=S.equipe.length+' pessoas';
+}
+function mudou(){S.exemplo=false;save();render()}
+document.addEventListener('input',ev=>{
+  const t=ev.target;
+  if(t.id==='limite')S.limite=+t.value;
+  else if(t.id==='turno')S.turno=t.value;
+  else if(t.id==='inicio'){if(!t.value)return;const d=new Date(t.value+'T12:00:00');const w=(d.getDay()+6)%7;if(w){d.setDate(d.getDate()-w);t.value=d.toISOString().slice(0,10)}S.inicio=t.value}
+  else if(t.id==='semanas'){S.semanas=+t.value;semanaSel=Math.min(semanaSel,S.semanas-1)}
+  else if(t.id==='encargos')S.encargos=+t.value||0;
+  else if(t.dataset.k)S[t.dataset.k][t.dataset.r]=+t.value||0;
+  else if(t.dataset.fnome){const f=ROLES.find(x=>x.id===t.dataset.fnome);if(!f||!t.value.trim())return;f.nome=t.value.trim()}
+  else if(t.dataset.ab!==undefined){S.aberto[+t.dataset.ab]=t.checked;montarForm()}
+  else if(t.dataset.dm)S.demanda[t.dataset.dm][+t.dataset.d]=Math.max(0,+t.value||0);
+  else if(t.dataset.nm!==undefined){S.equipe[+t.dataset.nm].nome=t.value}
+  else if(t.dataset.fn!==undefined)S.equipe[+t.dataset.fn].funcao=t.value;
+  else if(t.dataset.q!==undefined)S.equipe[+t.dataset.q].q=t.checked;
+  else return;
+  mudou();
+});
+document.addEventListener('change',ev=>{if(ev.target.dataset&&ev.target.dataset.fnome){montarForm();render()}});
+function funcMsg(txt){const m=$('funcMsg');if(m)m.textContent=txt}
+function inserirFuncao(){
+  const nome=$('nfNome').value.trim();
+  if(!nome){funcMsg('Digite o nome da função.');$('nfNome').focus();return}
+  if(ROLES.some(r=>r.nome.toLowerCase()===nome.toLowerCase())){funcMsg('Já existe a função "'+nome+'".');return}
+  const id='f'+Date.now().toString(36);
+  S.funcoes.push({id,nome});
+  S.diaria[id]=Math.max(0,+$('nfDiaria').value||0);
+  S.salario[id]=Math.max(0,+$('nfSalario').value||0);
+  S.demanda[id]=DIAS.map((_,d)=>S.aberto[d]?1:0);
+  syncFuncoes();montarForm();mudou();
+  funcMsg('Função "'+nome+'" inserida com demanda de 1 pessoa por dia. Ajuste a demanda e cadastre a equipe.');
+}
+document.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&['nfNome','nfDiaria','nfSalario'].includes(ev.target.id))inserirFuncao()});
+document.addEventListener('click',ev=>{
+  const t=ev.target.closest('button');if(!t)return;
+  if(t.id==='btnAddFuncao'){inserirFuncao()}
+  else if(t.dataset.delf){
+    const id=t.dataset.delf,f=ROLES.find(x=>x.id===id),n=S.equipe.filter(e=>e.funcao===id).length;
+    if(n){funcMsg(`Mude a função ou remova ${n===1?'o funcionário':'os '+n+' funcionários'} de "${f.nome}" antes de remover a função.`);return}
+    if(ROLES.length<=1){funcMsg('É preciso ter pelo menos uma função.');return}
+    S.funcoes=S.funcoes.filter(x=>x.id!==id);delete S.demanda[id];delete S.diaria[id];delete S.salario[id];
+    syncFuncoes();montarForm();mudou();funcMsg('Função "'+f.nome+'" removida.');
+  }
+  else if(t.dataset.del!==undefined){S.equipe.splice(+t.dataset.del,1);montarEquipe();mudou()}
+  else if(t.dataset.add){const r=ROLES.find(x=>x.id===t.dataset.add);S.equipe.push({nome:'Novo '+r.nome.toLowerCase(),funcao:r.id,q:false});montarEquipe();mudou()}
+  else if(t.dataset.w!==undefined){semanaSel=+t.dataset.w;renderEscala()}
+});
+$('btnAdd').onclick=()=>{const n=$('newName').value.trim()||'Sem nome';S.equipe.push({nome:n,funcao:$('newRole').value,q:false});$('newName').value='';montarEquipe();mudou()};
+$('newName').addEventListener('keydown',e=>{if(e.key==='Enter')$('btnAdd').click()});
+$('btnReset').onclick=()=>{S=exemplo();syncFuncoes();save();semanaSel=0;montarForm();render()};
+$('btnCopy').onclick=async()=>{
+  const res=ULTIMO;const lin=[];
+  res.semanas.forEach((s,w)=>{
+    lin.push(['Semana '+(w+1)].concat(DIAS.map((d,k)=>d+' '+dataDia(w,k))).join('\t'));
+    ROLES.forEach(r=>{const pf=s.porFuncao[r.id];
+      pf.idx.forEach(i=>lin.push([S.equipe[i].nome+' ('+r.nome+')'].concat(s.grade[i]).join('\t')));
+      lin.push(['Diaristas '+r.nome].concat(pf.falta).join('\t'));});
+    lin.push('');
+  });
+  const txt=lin.join('\n');
+  try{await navigator.clipboard.writeText(txt);$('btnCopy').textContent='Copiado'}catch(e){$('btnCopy').textContent='Não foi possível copiar'}
+  setTimeout(()=>$('btnCopy').textContent='Copiar escala (Excel)',1800);
+};
+
+/* ---------- saída ---------- */
+let ULTIMO=null;
+function render(){
+  $('exampleBadge').hidden=!S.exemplo;
+  const res=gerar(S.equipe);ULTIMO=res;
+  const sem=+S.semanas,fator=4.33/sem;
+  const diar=diariasPorFuncao(res);
+  const totalDiar=Object.values(diar).reduce((a,b)=>a+b,0);
+  const custoMes=ROLES.reduce((a,r)=>a+diar[r.id]*fator*S.diaria[r.id],0);
+  const turno=minutos(S.turno),semanal=turno*5;
+  $('tiles').innerHTML=`
+    <div class="tile ${totalDiar?'hot':''}"><b>${totalDiar}</b><span>diárias de diarista em ${sem} semanas</span></div>
+    <div class="tile ${totalDiar?'hot':''}"><b>${brl(custoMes)}</b><span>custo estimado por mês com diaristas</span></div>
+    <div class="tile"><b>${hhmm(semanal)}</b><span>jornada semanal de cada efetivo (limite ${S.limite}h)</span></div>
+    <div class="tile"><b>${S.equipe.length}</b><span>efetivos na escala</span></div>`;
+  // recomendações
+  $('recs').innerHTML=ROLES.map(r=>{
+    const n=diar[r.id],porSem=n/sem,mesDiar=n*fator*S.diaria[r.id],efet=S.salario[r.id]*(1+S.encargos/100);
+    if(!n)return `<div class="rec"><h3>${r.nome} <span class="pill ok">completo</span></h3><p>A equipe cobre toda a demanda. Não precisa de diarista.</p></div>`;
+    const teste=gerar(S.equipe.concat([{nome:'_novo',funcao:r.id,q:false}]));
+    const resta=diariasPorFuncao(teste)[r.id];
+    const dias={};res.semanas.forEach(s=>s.porFuncao[r.id].falta.forEach((f,d)=>{if(f)dias[DIAS[d]]=(dias[DIAS[d]]||0)+f}));
+    const quando=Object.entries(dias).map(([d,q])=>d+(q>1?' ('+q+'x)':'')).join(', ');
+    const compensa=mesDiar>=efet*0.8||porSem>=4;
+    return `<div class="rec ${compensa?'efet':'diar'}"><h3>${r.nome} <span class="pill ${compensa?'efet':'warn'}">${compensa?'contratar efetivo':'chamar diarista'}</span></h3>
+      <p><b>${n} diária${n>1?'s':''}</b> em ${sem} semanas (${porSem.toLocaleString('pt-BR',{maximumFractionDigits:1})} por semana). Dias: ${quando}.</p>
+      <p>Diaristas: ~${brl(mesDiar)}/mês. Um efetivo: ~${brl(efet)}/mês com encargos. Com +1 efetivo sobram ${resta} diária${resta===1?'':'s'}.</p>
+      <p>${compensa?'A falta é constante e custa perto de um salário: um efetivo resolve e reduz o risco de vínculo do diarista.':(porSem>=1?'Falta toda semana: para não caracterizar vínculo, use contrato intermitente ou reveze diaristas diferentes.':'Falta pontual: diarista eventual atende.')}</p>
+      <button type="button" data-add="${r.id}">Simular +1 ${r.nome.toLowerCase()}</button></div>`;
+  }).join('');
+  // alertas
+  const al=[];
+  if(semanal>S.limite*60)al.push(['bad',`Jornada de ${hhmm(turno)} × 5 dias = ${hhmm(semanal)}, acima do limite de ${S.limite}h. Reduza a jornada diária para no máximo ${hhmm(Math.floor(S.limite*60/5))}.`]);
+  else al.push(['info',`Jornada semanal de ${hhmm(semanal)} dentro do limite de ${S.limite}h.`]);
+  if(turno>480)al.push(['warn',`Jornada diária de ${hhmm(turno)} passa de 8h: exige acordo de compensação por escrito (CLT, art. 59; Súmula 85 do TST).`]);
+  if(turno>360)al.push(['info','Acima de 6h por dia: intervalo de no mínimo 1h, fora da jornada (CLT, art. 71).']);
+  if(S.limite===42)al.push(['info','Na 2ª etapa (40h) a jornada diária cai para 8h00. Troque o limite para ver o efeito.']);
+  res.violacoes.forEach(v=>al.push(['bad',v]));
+  res.emendadas.forEach(v=>al.push(['warn','Regra da escala: '+v]));
+  if(!res.violacoes.length)al.push(['info','Todos têm 2 folgas por semana, nunca mais de 6 dias seguidos e domingos de folga no prazo.']);
+  if(!res.emendadas.length)al.push(['info','Ninguém folga dois dias seguidos, exceto sábado e domingo.']);
+  if(res.emendaFechado)al.push(['info',`Em ${res.emendaFechado} caso(s) a folga cai ao lado de um dia de loja fechada${!S.aberto[0]&&S.aberto[6]?' (domingo de folga seguido da segunda fechada)':''}. Isso não dá para evitar: a folga em domingo é obrigatória no prazo da lei (Lei 10.101/2000, art. 6º, p.u.) e o dia fechado já é folga para todos.`]);
+  if(S.aberto[6])al.push(['info','Domingo aberto: confira a lei municipal e, para feriados, a convenção coletiva (Lei 10.101/2000, art. 6º-A).']);
+  ROLES.forEach(r=>{if(!S.equipe.some(e=>e.funcao===r.id)&&S.demanda[r.id].some((v,d)=>v&&S.aberto[d]))al.push(['warn',`Nenhum ${r.nome.toLowerCase()} na equipe: toda a demanda dessa função vira diária.`])});
+  $('alerts').innerHTML=al.map(([c,t])=>`<li class="${c}">${esc(t)}</li>`).join('');
+  renderEscala();
+}
+function tabelaSemana(res,equipe,w){
+  const s=res.semanas[w];if(!s)return '';
+  let h='<thead><tr><th class="l">Semana '+(w+1)+'</th>'+DIAS.map((d,k)=>`<th>${d}<br><span style="font-weight:400">${dataDia(w,k)}</span></th>`).join('')+'<th>Horas</th></tr></thead><tbody>';
+  const turno=minutos(S.turno);
+  ROLES.forEach(r=>{
+    const pf=s.porFuncao[r.id];
+    if(!pf.idx.length&&!pf.dem.some(v=>v))return;
+    h+=`<tr class="role-h"><td colspan="9">${r.nome}</td></tr>`;
+    pf.idx.forEach(i=>{const g=s.grade[i];const dias=g.filter(c=>c==='T').length;
+      h+=`<tr><td class="l">${esc(equipe[i].nome)}${equipe[i].q?' <span class="tag">15d</span>':''}</td>`+g.map(c=>`<td class="c-${c}">${c==='X'?'–':c}</td>`).join('')+`<td>${hhmm(dias*turno)}</td></tr>`});
+    h+=`<tr class="sum"><td class="l">Necessário / escalados</td>`+pf.dem.map((v,d)=>`<td>${S.aberto[d]?v+' / '+pf.trab[d]:'–'}</td>`).join('')+'<td></td></tr>';
+    h+=`<tr class="gap"><td class="l"><b>Diarista</b></td>`+pf.falta.map(f=>`<td class="${f?'g':''}">${f?'+'+f:'·'}</td>`).join('')+`<td>${pf.falta.reduce((a,b)=>a+b,0)||''}</td></tr>`;
+  });
+  return h+'</tbody>';
+}
+function renderEscala(){
+  const res=ULTIMO;
+  $('weeks').innerHTML=res.semanas.map((s,w)=>{const f=ROLES.reduce((a,r)=>a+s.porFuncao[r.id].falta.reduce((x,y)=>x+y,0),0);
+    return `<button type="button" data-w="${w}" aria-pressed="${w===semanaSel}">Sem. ${w+1} - ${f}D</button>`}).join('');
+  $('sched').innerHTML=tabelaSemana(res,S.equipe,semanaSel);
+  if(!$('report').hidden)renderRelatorio();
+}
+
+/* ---------- PDF ---------- */
+const DL=(window.claude&&typeof window.claude.use==='function')?window.claude.use('downloads').catch(()=>null):Promise.resolve(null);
+async function gerarPDF(btn){
+  const msg=t=>{const m=$('pdfMsg');if(m)m.textContent=t};
+  if(!window.html2pdf){msg('Não foi possível carregar o gerador de PDF. Verifique a internet e tente de novo.');return}
+  const el=$('report'),root=document.documentElement,tema=root.getAttribute('data-theme');
+  const det=[...el.querySelectorAll('details')],abertos=det.map(d=>d.open);
+  const nome='relatorio-escala-5x2-'+S.inicio+'.pdf';
+  btn.disabled=true;msg('Gerando PDF…');
+  root.setAttribute('data-theme','light');det.forEach(d=>d.open=true);el.classList.add('pdf');
+  let blob;
+  try{
+    blob=await html2pdf().set({
+      margin:[10,8,12,8],
+      image:{type:'jpeg',quality:0.95},
+      html2canvas:{scale:2,backgroundColor:'#ffffff',scrollX:0,scrollY:0},
+      jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},
+      pagebreak:{mode:['css','legacy'],avoid:['.rp-role','.scen','.week-block','.scen-grid','tr','p','li','h3','.calc','.sec-dicas']}
+    }).from(el).outputPdf('blob');
+  }catch(e){msg('Falha ao montar o PDF.');}
+  finally{
+    if(tema===null)root.removeAttribute('data-theme');else root.setAttribute('data-theme',tema);
+    det.forEach((d,i)=>d.open=abertos[i]);el.classList.remove('pdf');btn.disabled=false;
+  }
+  if(!blob)return;
+  const dl=await DL;
+  if(dl){
+    try{await dl.save({filename:nome,data:blob});msg('PDF salvo.')}
+    catch(e){msg(e&&e.code==='declined'?'Download cancelado.':e&&e.code==='rate_limited'?'Já há um download aguardando confirmação.':'Não foi possível salvar o PDF nesta tela.')}
+  }else{
+    try{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nome;document.body.appendChild(a);a.click();a.remove();msg('PDF gerado.')}
+    catch(e){msg('Não foi possível baixar o PDF nesta tela.')}
+  }
+}
+
+/* ---------- relatório ---------- */
+function novos(r,k){return Array.from({length:k},(_,j)=>({nome:'Novo '+r.nome.toLowerCase()+(k>1?' '+(j+1):''),funcao:r.id,q:false}))}
+let CENARIOS=[];
+function renderRelatorio(){
+  const sem=+S.semanas,fator=4.33/sem,enc=1+S.encargos/100,base=ULTIMO,diar=diariasPorFuncao(base);
+  const fechados=S.aberto.filter(x=>!x).length,diasTrab=7-Math.max(2,fechados),diasAntes=7-Math.max(1,fechados);
+  const fmt=v=>v.toLocaleString('pt-BR',{maximumFractionDigits:1});
+  const an=ROLES.map(r=>{
+    const n=S.equipe.filter(e=>e.funcao===r.id).length;
+    const dem=S.demanda[r.id].map((v,d)=>S.aberto[d]?v:0);
+    const turnos=dem.reduce((a,b)=>a+b,0),cap=n*diasTrab,cap6=n*diasAntes;
+    const porDia=[0,0,0,0,0,0,0];base.semanas.forEach(s=>s.porFuncao[r.id].falta.forEach((f,d)=>porDia[d]+=f));
+    const opc=[];
+    for(let k=0;k<=8;k++){
+      const dd=k?diariasPorFuncao(gerar(S.equipe.concat(novos(r,k))))[r.id]:diar[r.id];
+      opc.push({k,dd,custo:dd*fator*S.diaria[r.id]+k*S.salario[r.id]*enc});
+      if(dd===0)break;
+    }
+    const kMin=opc[opc.length-1].dd===0?opc[opc.length-1].k:null;
+    const best=opc.reduce((a,b)=>(b.custo<a.custo-0.5)?b:a,opc[0]);
+    return {r,n,dem,turnos,cap,cap6,porDia,opc,kMin,best,dd:diar[r.id]};
+  });
+  // cenários
+  const mk=(id,titulo,desc,ks)=>{
+    let eq=S.equipe.slice();ROLES.forEach(r=>{if(ks[r.id])eq=eq.concat(novos(r,ks[r.id]))});
+    const res=gerar(eq),dd=diariasPorFuncao(res);
+    const custoDiar=ROLES.reduce((a,r)=>a+dd[r.id]*fator*S.diaria[r.id],0);
+    const custoNovos=ROLES.reduce((a,r)=>a+(ks[r.id]||0)*S.salario[r.id]*enc,0);
+    const totDiar=Object.values(dd).reduce((a,b)=>a+b,0);
+    return {id,titulo,desc,ks,eq,res,dd,totDiar,custoDiar,custoNovos,total:custoDiar+custoNovos,viol:res.violacoes.length};
+  };
+  const k0={},kB={},kC={};an.forEach(a=>{k0[a.r.id]=0;kB[a.r.id]=a.best.k;kC[a.r.id]=a.kMin===null?a.opc[a.opc.length-1].k:a.kMin});
+  const iguais=(x,y)=>ROLES.every(r=>(x[r.id]||0)===(y[r.id]||0));
+  CENARIOS=[mk('A','Equipe atual + diaristas','Mantém os efetivos e cobre as faltas com diárias.',k0)];
+  if(!iguais(kB,k0))CENARIOS.push(mk('B','Contratação mais econômica','Contrata só onde o efetivo sai mais barato que as diárias; o resto fica com diarista.',kB));
+  const kE={};an.forEach(a=>{const def=a.turnos-a.cap;kE[a.r.id]=def>0?Math.ceil(def/diasTrab):0});
+  if(!iguais(kE,k0)&&!iguais(kE,kB)&&!iguais(kE,kC))CENARIOS.push(mk('B','Cobrir só a falta estrutural','Contrata nas funções em que a equipe não alcança a demanda nem com todos trabalhando 5 dias; faltas de domingo e picos ficam com diarista.',kE));
+  if(!iguais(kC,k0)&&!iguais(kC,kB))CENARIOS.push(mk('C','Equipe completa, sem diarista','Contrata o necessário para não depender de diarista em nenhum dia.',kC));
+  else if(iguais(kC,kB)&&!iguais(kB,k0))CENARIOS[CENARIOS.length-1].desc+=' Também zera as diárias.';
+  const melhor=CENARIOS.reduce((a,b)=>(b.total<a.total-0.5||(Math.abs(b.total-a.total)<=0.5&&b.totDiar<a.totDiar))?b:a);
+  const extras=ks=>{const l=ROLES.filter(r=>ks[r.id]).map(r=>ks[r.id]+' '+r.nome.toLowerCase()+(ks[r.id]>1?'s':''));return l.length?'+ '+l.join(', '):'nenhuma contratação'};
+
+  // texto por função
+  const blocos=an.filter(a=>a.n||a.turnos).map(a=>{
+    const {r,n}=a;
+    const soma=DIAS.map((d,i)=>a.dem[i]?d+' '+a.dem[i]:null).filter(Boolean).join(' + ');
+    let calc=`Demanda semanal: ${soma} = ${a.turnos} turnos\nCapacidade na 5x2: ${n} efetivo${n===1?'':'s'} × ${diasTrab} dias = ${a.cap} turnos\nNa antiga 6x1:     ${n} × ${diasAntes} dias = ${a.cap6} turnos`;
+    let ps=[];
+    const deficit=a.turnos-a.cap;
+    if(!a.dd){ps.push(`A equipe de ${n} cobre toda a demanda. Não há motivo para contratar.`)}
+    else{
+      if(deficit>0){
+        ps.push(`<b>Falta estrutural de ${deficit} turno${deficit>1?'s':''} por semana.</b> Mesmo com todos trabalhando os ${diasTrab} dias permitidos, a equipe não alcança a demanda.`+
+          (a.cap6>=a.turnos?` Na 6x1 os mesmos ${n} davam conta (${a.cap6} turnos): a falta é efeito direto da passagem para a 5x2.`:` Mesmo na 6x1 já faltaria gente: a equipe estava subdimensionada antes da mudança.`));
+      }else{
+        ps.push(`No total da semana a equipe tem turnos suficientes (${a.cap} para ${a.turnos}), mas a distribuição não fecha em alguns dias.`);
+      }
+      const dom=a.porDia[6],outros=a.porDia.slice(0,6).reduce((x,y)=>x+y,0);
+      if(dom)ps.push(`${dom} falta${dom>1?'s':''} ${dom>1?'caem':'cai'} no domingo: o rodízio obrigatório de folga dominical (1 a cada 3 semanas; quinzenal para quem tem a regra do art. 386) tira pessoas desse dia em algumas semanas.`);
+      if(outros&&deficit<=0)ps.push(`As demais faltas aparecem porque os picos (${DIAS.filter((d,i)=>i<6&&a.dem[i]===Math.max(...a.dem.slice(0,6))).join(', ')}) exigem a equipe inteira e as folgas precisam cair em algum dia útil.`);
+      const dias=DIAS.map((d,i)=>a.porDia[i]?d+' ('+a.porDia[i]+')':null).filter(Boolean).join(', ');
+      ps.push(`Diárias em ${sem} semanas: <b>${a.dd}</b>, nos dias ${dias}. Custo: ~${brl(a.dd*fator*S.diaria[r.id])}/mês, contra ~${brl(S.salario[r.id]*enc)}/mês de um efetivo com encargos.`);
+      if(a.kMin!==null)ps.push(`Equipe mínima para não depender de diarista: <b>${n+a.kMin} ${r.nome.toLowerCase()}s</b> (+${a.kMin}).`);
+      const b=a.best;
+      ps.push(b.k?`<b>Sugestão:</b> contratar ${b.k} ${r.nome.toLowerCase()}${b.k>1?'s':''}. ${b.dd?`Sobram ${b.dd} diária${b.dd>1?'s':''} no período.`:'Zera as diárias.'} Custo total estimado: ~${brl(b.custo)}/mês.`
+        :`<b>Sugestão:</b> manter a equipe e chamar diarista. ${a.dd/sem>=1?'Como a falta se repete toda semana, formalize com contrato intermitente ou reveze diaristas diferentes, para não caracterizar vínculo (CLT, art. 3º).':'A falta é pontual; diarista eventual atende.'}`);
+    }
+    return `<div class="rp-role"><h3>${r.nome}</h3><div class="calc">${calc}</div>${ps.map(p=>`<p>${p}</p>`).join('')}</div>`;
+  }).join('');
+
+  const hoje=new Date().toLocaleDateString('pt-BR');
+  const viol=base.violacoes.length;
+  $('report').innerHTML=`
+    <div class="panel-head"><div><span class="tag">Relatório de dimensionamento · ${hoje}</span><h2>Equipe e escala 5x2</h2></div>
+      <div class="toolbar" data-html2canvas-ignore="true"><span class="pdf-msg" id="pdfMsg" role="status"></span><button type="button" id="btnRpPdf" class="primary">Gerar PDF</button><button type="button" id="btnRpCopy">Copiar relatório</button><button type="button" id="btnRpClose" class="link">Fechar</button></div></div>
+    <div>
+      <h3>Resumo</h3>
+      <p>Escala de ${sem} semanas a partir de ${new Date(S.inicio+'T12:00:00').toLocaleDateString('pt-BR')}, limite de ${S.limite}h semanais, jornada de ${hhmm(minutos(S.turno))} por dia, ${S.equipe.length} efetivos, aberto ${7-fechados} dias por semana.</p>
+      <p>${ULTIMO&&Object.values(diar).some(v=>v)?`Com a equipe atual a escala 5x2 precisa de <b>${Object.values(diar).reduce((a,b)=>a+b,0)} diárias</b> de diarista no período (~${brl(CENARIOS[0].custoDiar)}/mês).`:'A equipe atual cobre toda a demanda sem diarista.'} ${viol?`<b>Atenção:</b> ${viol} problema(s) legal(is) apontado(s) na conferência.`:'Nenhuma violação de folga, repouso ou domingo.'} ${base.emendadas.length?`${base.emendadas.length} caso(s) de folgas em dias seguidos fora do sábado e domingo; veja a conferência.`:'Nenhuma folga em dias seguidos, exceto sábado e domingo.'}</p>
+      <p>Cenário recomendado: <b>${melhor.id} · ${melhor.titulo}</b> (${extras(melhor.ks)}), custo adicional de ~${brl(melhor.total)}/mês.</p>
+    </div>
+    <div><h3>Por que falta gente</h3><p>Na 5x2 cada efetivo trabalha ${diasTrab} dias por semana em vez de ${diasAntes}. Para cada função, o relatório compara os turnos que a loja precisa com os que a equipe consegue cobrir.</p>${blocos}</div>
+    <div>
+      <h3>Escala</h3>
+      <p class="note">Escala com a equipe atual, semana por semana. "D" é o número de diárias de diarista na semana.</p>
+      <div class="weeks-stack">${base.semanas.map((s,w)=>{const f=ROLES.reduce((a,r)=>a+s.porFuncao[r.id].falta.reduce((x,y)=>x+y,0),0);
+        return `<div class="week-block"><h4>Sem. ${w+1} - ${f}D</h4><div class="scroll"><table class="sched">${tabelaSemana(base,S.equipe,w)}</table></div></div>`}).join('')}</div>
+    </div>
+    <div class="sec-cen">
+      <h3>Escalas possíveis</h3>
+      <div class="scens">${CENARIOS.map(c=>`<div class="scen ${c===melhor?'best':''}">
+        <div><span class="tag">Cenário ${c.id}</span> ${c===melhor?'<span class="pill ok">recomendado</span>':''}<h3 style="margin-top:2px">${c.titulo}</h3></div>
+        <p class="note">${c.desc}</p>
+        <dl><dt>Contratações</dt><dd class="ct">${extras(c.ks)}</dd>
+          <dt>Diárias no período</dt><dd>${c.totDiar}</dd>
+          <dt>Diaristas/mês</dt><dd>${brl(c.custoDiar)}</dd>
+          <dt>Novos efetivos/mês</dt><dd>${brl(c.custoNovos)}</dd>
+          <dt>Custo adicional/mês</dt><dd>${brl(c.total)}</dd>
+          <dt>Conferência legal</dt><dd>${c.viol?c.viol+' problema(s)':'ok'}</dd></dl>
+        ${c.id!=='A'?`<button type="button" data-apply="${c.id}">Aplicar este cenário</button>`:''}
+      </div>`).join('')}</div>
+      ${CENARIOS.map(c=>`<details class="scen-grid" ${c===melhor?'open':''}><summary>Cenário ${c.id}: escala da semana 1</summary><div class="scroll"><table class="sched">${tabelaSemana(c.res,c.eq,0)}</table></div></details>`).join('')}
+    </div>
+    <div class="sec-dicas">
+      <h3>Como montar a 5x2 no dia a dia</h3>
+      <ul>
+        <li><b>Folga rotativa com domingo garantido:</b> é o modelo usado acima. Cada pessoa tem uma folga num dia de pouco movimento e a outra gira, caindo no domingo no prazo da lei.</li>
+        <li><b>Folgas separadas:</b> as duas folgas da semana nunca caem em dias seguidos. A única exceção é sábado e domingo, que podem ficar juntos.</li>
+        <li><b>Publique com antecedência:</b> divulgue a escala do mês pelo menos 14 dias antes, como propõe o projeto FolgaCerta.</li>
+        <li><b>Diarista só para o que é eventual:</b> falta que se repete toda semana pede efetivo ou contrato intermitente escrito.</li>
+        <li><b>Jornada acima de 8h por dia</b> exige acordo de compensação por escrito; na 2ª etapa (40h) a jornada volta a 8h e a conta deve ser refeita.</li>
+      </ul>
+      <p class="note">Estimativas a partir dos dados informados. Não incluem feriados, férias, afastamentos nem o piso da convenção coletiva. Conferir com o contador e a convenção da categoria antes de decidir.</p>
+    </div>`;
+}
+document.addEventListener('click',ev=>{
+  const t=ev.target.closest('button');if(!t)return;
+  if(t.id==='btnReport'){const r=$('report');r.hidden=!r.hidden;t.textContent=r.hidden?'Relatório':'Ocultar relatório';if(!r.hidden){renderRelatorio();r.scrollIntoView({behavior:'smooth',block:'start'})}}
+  else if(t.id==='btnRpPdf'){gerarPDF(t)}
+  else if(t.id==='btnRpClose'){$('report').hidden=true;$('btnReport').textContent='Relatório'}
+  else if(t.id==='btnRpCopy'){const txt=$('report').innerText.replace(/Copiar relatório\s*Fechar\s*/,'').replace(/Aplicar este cenário\n?/g,'');
+    navigator.clipboard.writeText(txt).then(()=>{t.textContent='Copiado'},()=>{t.textContent='Não foi possível copiar'});setTimeout(()=>t.textContent='Copiar relatório',1800)}
+  else if(t.dataset.apply){const c=CENARIOS.find(x=>x.id===t.dataset.apply);if(c){S.equipe=c.eq.map(e=>({...e}));montarEquipe();mudou()}}
+});
+montarForm();render();
+})();
+</script>
+<script>
+// Registra o service worker: guarda o app no aparelho para abrir sem internet
+if("serviceWorker" in navigator){window.addEventListener("load",()=>{navigator.serviceWorker.register("sw.js").catch(()=>{})})}
+</script>
+</body>
+</html>
