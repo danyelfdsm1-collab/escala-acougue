@@ -1,7 +1,7 @@
 // Service worker do app "Escala 5x2 do Açougue".
 // Guarda os arquivos no aparelho para o app abrir sem internet.
 // Ao mudar qualquer arquivo do app, aumente a versão abaixo para os celulares baixarem a nova.
-const VERSAO = 'escala-acougue-v5';
+const VERSAO = 'escala-acougue-v6';
 
 const ARQUIVOS = [
   './',

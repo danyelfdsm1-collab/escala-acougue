@@ -64,6 +64,9 @@ button.link{border:none;background:none;color:var(--muted);padding:2px 6px;font-
 button.link:hover{color:var(--bad)}
 button.link.perigo{background:var(--bad);color:var(--surface);border-radius:4px;padding:4px 8px;font-weight:700;white-space:nowrap}
 .versao{font-size:.75rem;color:var(--muted);text-align:center;margin:0}
+table.hor input[type=time]{width:84px;padding:6px 4px}
+table.hor select{width:58px;padding:6px 2px}
+table.hor th,table.hor td{padding-left:3px;padding-right:3px}
 fieldset.opts{border:1px solid var(--line);border-radius:4px;padding:8px 10px;margin:0;display:flex;flex-direction:column;gap:8px;min-width:0}
 fieldset.opts legend{font-size:.8rem;color:var(--muted);padding:0 4px}
 label.opt{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:.9rem;cursor:pointer}
@@ -170,7 +173,7 @@ details summary{cursor:pointer;font-weight:600}
 
   <section class="panel export" id="exportPanel" hidden>
     <div class="panel-head"><h2>Exportar escala</h2><span class="tag">quadro para afixar</span></div>
-    <p class="note">Sai o quadro da escala: nomes, funções, dias, folgas e horas, e uma linha "Diarista" com +1 nos dias em que falta gente. Custos e demanda não entram. A escala de revezamento deve ficar em quadro visível, organizada por mês (CLT, art. 67, parágrafo único).</p>
+    <p class="note">Sai o quadro da escala: nomes, funções, horário de entrada e saída, dias, folgas e horas, e uma linha "Diarista" com +1 nos dias em que falta gente. Custos e demanda não entram. A escala de revezamento deve ficar em quadro visível, organizada por mês (CLT, art. 67, parágrafo único).</p>
     <div class="fields">
       <label class="full">Estabelecimento (opcional, sai no topo do quadro)
         <input id="exEstab" maxlength="80" placeholder="Ex.: Mercado do Bairro — Açougue" autocomplete="organization">
@@ -221,6 +224,22 @@ details summary{cursor:pointer;font-weight:600}
             <tbody id="custos"></tbody>
           </table>
         </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2>Horários e hora extra</h2><span class="tag">por função</span></div>
+        <div class="fields">
+          <label>Adicional de hora extra (%)
+            <input id="adicHE" type="number" min="50" max="200" step="5">
+          </label>
+        </div>
+        <div class="scroll">
+          <table class="hor">
+            <thead><tr><th class="l">Função</th><th>Entrada</th><th>Almoço</th><th>Saída</th><th>Hora<br>normal</th><th>Hora<br>extra</th></tr></thead>
+            <tbody id="horarios"></tbody>
+          </table>
+        </div>
+        <p class="note" id="horNota"></p>
       </section>
 
       <section class="panel">
@@ -282,7 +301,7 @@ details summary{cursor:pointer;font-weight:600}
       </section>
     </div>
   </div>
-  <p class="versao" id="versaoApp">Versão 5 · 08/12/2026</p>
+  <p class="versao" id="versaoApp">Versão 6 · 08/12/2026</p>
 </div>
 
 <script>
@@ -297,6 +316,8 @@ function exemplo(){return{
   exemplo:true,funcoes:FUNCOES_PADRAO(),limite:42,turno:'08:24',inicio:proxSegunda(),semanas:4,encargos:68,
   diaria:{acougueiro:200,balconista:150,caixa:130},
   salario:{acougueiro:2800,balconista:1900,caixa:1700},
+  horario:{acougueiro:{entrada:'07:00',almoco:60},balconista:{entrada:'07:00',almoco:60},caixa:{entrada:'11:30',almoco:60}},
+  adicionalHE:50,
   aberto:[true,true,true,true,true,true,true],
   demanda:{acougueiro:[2,2,2,2,3,3,2],balconista:[2,2,2,2,2,3,2],caixa:[1,1,1,1,1,2,1]},
   equipe:[
@@ -309,8 +330,40 @@ try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){S=null}
 if(!S||!S.equipe||!S.demanda)S=exemplo();
 function syncFuncoes(){
   if(!Array.isArray(S.funcoes)||!S.funcoes.length)S.funcoes=FUNCOES_PADRAO();
-  S.funcoes.forEach(f=>{if(!S.demanda[f.id])S.demanda[f.id]=[0,0,0,0,0,0,0];if(S.diaria[f.id]==null)S.diaria[f.id]=0;if(S.salario[f.id]==null)S.salario[f.id]=0});
+  if(!S.horario)S.horario={};
+  if(!(S.adicionalHE>=50))S.adicionalHE=50;
+  S.funcoes.forEach(f=>{if(!S.demanda[f.id])S.demanda[f.id]=[0,0,0,0,0,0,0];if(S.diaria[f.id]==null)S.diaria[f.id]=0;if(S.salario[f.id]==null)S.salario[f.id]=0;
+    if(!S.horario[f.id])S.horario[f.id]={entrada:'07:00',almoco:60}});
   ROLES=S.funcoes;
+}
+/* ---------- horários e hora extra ---------- */
+// Saída = entrada + jornada diária + almoço (intervalo de 1 h a 2 h fora da jornada: CLT, art. 71).
+// Valor da hora = salário ÷ divisor; divisor = horas semanais × 5 (40 h → 200: Súmula 431 do TST).
+function hora(min){min=((min%1440)+1440)%1440;return String(Math.floor(min/60)).padStart(2,'0')+':'+String(min%60).padStart(2,'0')}
+function horarioFuncao(id){
+  const h=S.horario[id]||{entrada:'07:00',almoco:60},ent=minutos(h.entrada),turno=minutos(S.turno);
+  const saidaMin=ent+turno+h.almoco,divisor=S.limite*5,vh=(S.salario[id]||0)/divisor;
+  return{entrada:hora(ent),almoco:h.almoco,saida:hora(saidaMin),saidaMin,divisor,valorHora:vh,valorHE:vh*(1+S.adicionalHE/100),
+    texto:`${hora(ent)} às ${hora(saidaMin)} (almoço ${h.almoco/60} h)`};
+}
+const brl2=v=>v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+function montarHorarios(){
+  $('adicHE').value=S.adicionalHE;
+  $('horarios').innerHTML=ROLES.map(r=>{const h=horarioFuncao(r.id);return `<tr><td class="l">${esc(r.nome)}</td>
+    <td><input id="ent-${r.id}" type="time" step="300" value="${h.entrada}" data-ent="${r.id}" aria-label="Entrada ${esc(r.nome)}"></td>
+    <td><select id="alm-${r.id}" data-alm="${r.id}" aria-label="Almoço ${esc(r.nome)}"><option value="60" ${h.almoco===60?'selected':''}>1 h</option><option value="120" ${h.almoco===120?'selected':''}>2 h</option></select></td>
+    <td id="sai-${r.id}"><b>${h.saida}</b></td><td id="vh-${r.id}">${brl2(h.valorHora)}</td><td id="vhe-${r.id}"><b>${brl2(h.valorHE)}</b></td></tr>`}).join('');
+  atualizarHorarios();
+}
+function atualizarHorarios(){
+  const avisos=[];
+  ROLES.forEach(r=>{const h=horarioFuncao(r.id),c=k=>$(k+'-'+r.id);
+    if(c('sai'))c('sai').innerHTML='<b>'+h.saida+'</b>';if(c('vh'))c('vh').textContent=brl2(h.valorHora);if(c('vhe'))c('vhe').innerHTML='<b>'+brl2(h.valorHE)+'</b>';
+    if(h.saidaMin>22*60)avisos.push(`${r.nome} sai às ${h.saida}: o trabalho depois das 22h tem adicional noturno de 20% e hora noturna de 52min30s (CLT, art. 73).`);
+    if(h.saidaMin>=24*60)avisos.push(`${r.nome}: a saída passa da meia-noite. Confira a entrada.`);});
+  const d=S.limite*5;
+  $('horNota').textContent=`Saída = entrada + jornada de ${hhmm(minutos(S.turno))} + almoço (intervalo de 1 h a 2 h, fora da jornada: CLT, art. 71). `+
+    `Hora normal = salário ÷ ${d} (${S.limite} h semanais × 5). Hora extra = hora normal + ${S.adicionalHE}%; o mínimo é 50% (Constituição, art. 7º, XVI), e a convenção coletiva pode fixar mais. `+avisos.join(' ');
 }
 syncFuncoes();
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
@@ -436,6 +489,7 @@ function montarForm(){
   $('demBody').innerHTML='<tr><td class="l">Aberto</td>'+DIAS.map((_,d)=>`<td><input id="ab-${d}" type="checkbox" data-ab="${d}" ${S.aberto[d]?'checked':''} aria-label="Aberto ${DIAS[d]}"></td>`).join('')+'</tr>'+
     ROLES.map(r=>`<tr><td class="l">${r.nome}</td>`+DIAS.map((_,d)=>`<td><input id="dm-${r.id}-${d}" type="number" min="0" max="20" value="${S.demanda[r.id][d]}" data-dm="${r.id}" data-d="${d}" aria-label="${r.nome} ${DIAS[d]}" ${S.aberto[d]?'':'disabled'}></td>`).join('')+'</tr>').join('');
   $('newRole').innerHTML=ROLES.map(r=>`<option value="${r.id}">${r.nome}</option>`).join('');
+  montarHorarios();
   montarEquipe();
 }
 function montarEquipe(){
@@ -454,6 +508,9 @@ document.addEventListener('input',ev=>{
   else if(t.id==='inicio'){if(!t.value)return;const d=new Date(t.value+'T12:00:00');const w=(d.getDay()+6)%7;if(w){d.setDate(d.getDate()-w);t.value=d.toISOString().slice(0,10)}S.inicio=t.value}
   else if(t.id==='semanas'){S.semanas=+t.value;semanaSel=Math.min(semanaSel,S.semanas-1)}
   else if(t.id==='encargos')S.encargos=+t.value||0;
+  else if(t.id==='adicHE'){const v=+t.value;if(!(v>=50))return;S.adicionalHE=v}
+  else if(t.dataset.ent){if(!t.value)return;S.horario[t.dataset.ent].entrada=t.value}
+  else if(t.dataset.alm)S.horario[t.dataset.alm].almoco=+t.value;
   else if(t.dataset.k)S[t.dataset.k][t.dataset.r]=+t.value||0;
   else if(t.dataset.fnome){const f=ROLES.find(x=>x.id===t.dataset.fnome);if(!f||!t.value.trim())return;f.nome=t.value.trim()}
   else if(t.dataset.ab!==undefined){S.aberto[+t.dataset.ab]=t.checked;montarForm()}
@@ -494,7 +551,7 @@ document.addEventListener('click',ev=>{
       return; // sem prazo: o botão volta ao normal quando a tela é refeita (qualquer alteração)
     }
     S.equipe=S.equipe.filter(e=>e.funcao!==id);
-    S.funcoes=S.funcoes.filter(x=>x.id!==id);delete S.demanda[id];delete S.diaria[id];delete S.salario[id];
+    S.funcoes=S.funcoes.filter(x=>x.id!==id);delete S.demanda[id];delete S.diaria[id];delete S.salario[id];delete S.horario[id];
     syncFuncoes();montarForm();mudou();funcMsg('Função "'+f.nome+'" removida'+(n?`, junto com ${n===1?'1 funcionário':n+' funcionários'}.`:'.'));
   }
   else if(t.dataset.del!==undefined){S.equipe.splice(+t.dataset.del,1);montarEquipe();mudou()}
@@ -515,7 +572,7 @@ function dadosQuadro(semanas){
   const turno=minutos(S.turno);
   return semanas.map(w=>{
     const s=ULTIMO.semanas[w];
-    const grupos=ROLES.map(r=>({funcao:r.nome,falta:s.porFuncao[r.id].falta,linhas:s.porFuncao[r.id].idx.map(i=>{
+    const grupos=ROLES.map(r=>({funcao:r.nome,horario:horarioFuncao(r.id).entrada+' às '+horarioFuncao(r.id).saida,falta:s.porFuncao[r.id].falta,linhas:s.porFuncao[r.id].idx.map(i=>{
       const g=s.grade[i];return{nome:S.equipe[i].nome,cel:g,horas:hhmm(g.filter(c=>c==='T').length*turno)}})}))
       .filter(gr=>gr.linhas.length||gr.falta.some(v=>v>0));
     return{n:w+1,de:dataLonga(w,0),ate:dataLonga(w,6),dias:DIAS.map((d,k)=>({dia:d,data:dataDia(w,k)})),grupos};
@@ -526,6 +583,9 @@ function cabecalhoQuadro(q){
   return{titulo:'Escala de revezamento'+(estab?' — '+estab:''),
     periodo:q.length>1?`De ${q[0].de} a ${q[q.length-1].ate} (${q.length} semanas)`:`Semana ${q[0].n}: ${q[0].de} a ${q[0].ate}`,
     jornada:`Jornada diária: ${hhmm(minutos(S.turno))}, mais o intervalo · Limite semanal: ${S.limite} h`,
+    horarios:ROLES.filter(r=>q.some(sem=>sem.grupos.some(g=>g.funcao===r.nome))).map(r=>({funcao:r.nome,...horarioFuncao(r.id)})),
+    adicional:S.adicionalHE,
+    notaHE:`Hora normal = salário ÷ ${S.limite*5} (${S.limite} h semanais × 5). Hora extra = hora normal + ${S.adicionalHE}% (mínimo de 50%: Constituição, art. 7º, XVI). Almoço fora da jornada (CLT, art. 71).`,
     legenda:'T = trabalha · FOLGA = repouso semanal remunerado · fechado = loja fechada · +1 = chamar 1 diarista nesse dia',
     rodape:'Quadro de escala de revezamento (CLT, art. 67, parágrafo único). Gerado em '+new Date().toLocaleDateString('pt-BR')+' pelo app Escala 5x2 do Açougue.'};
 }
@@ -544,23 +604,27 @@ function quadroHTML(q,c){
     h+=`<div class="qs-semana" style="margin-bottom:16px">
       <div style="font-size:16px;font-weight:700;margin:6px 0">Semana ${sem.n} · ${sem.de} a ${sem.ate}</div>
       <table style="border-collapse:collapse;width:100%;table-layout:fixed">
-      <thead><tr><th style="${th};width:190px;text-align:left">Nome</th><th style="${th};width:120px;text-align:left">Função</th>`+
+      <thead><tr><th style="${th};width:150px;text-align:left">Nome</th><th style="${th};width:105px;text-align:left">Função</th><th style="${th};width:105px">Horário</th>`+
       sem.dias.map(d=>`<th style="${th}">${d.dia}<br><span style="font-weight:400">${d.data}</span></th>`).join('')+
       `<th style="${th};width:70px">Horas</th></tr></thead><tbody>`;
     sem.grupos.forEach(gr=>{gr.linhas.forEach(l=>{
-      h+=`<tr><td style="${td};text-align:left;font-weight:600">${esc(l.nome)}</td><td style="${td};text-align:left">${esc(gr.funcao)}</td>`+
+      h+=`<tr><td style="${td};text-align:left;font-weight:600">${esc(l.nome)}</td><td style="${td};text-align:left">${esc(gr.funcao)}</td><td style="${td};font-size:12px">${gr.horario}</td>`+
         l.cel.map(x=>`<td style="${td};background:${fundo[x]};color:${cor[x]};font-weight:${x==='T'?400:700}">${ROTULO[x]}</td>`).join('')+
         `<td style="${td}">${l.horas}</td></tr>`;
     });
     if(gr.falta.some(v=>v>0)){
       const dz='border:1px solid #9aa6ac;padding:6px 4px;text-align:center;font-size:13px;background:#fdf3d8;color:#7a4b00';
-      h+=`<tr><td style="${dz};text-align:left;font-weight:700">Diarista</td><td style="${dz};text-align:left">${esc(gr.funcao)}</td>`+
+      h+=`<tr><td style="${dz};text-align:left;font-weight:700">Diarista</td><td style="${dz};text-align:left">${esc(gr.funcao)}</td><td style="${dz};font-size:12px">${gr.horario}</td>`+
         gr.falta.map(v=>`<td style="${dz};font-weight:700">${maisDiarista(v)}</td>`).join('')+
         `<td style="${dz};font-size:11px">${totalDiarias(gr.falta)}</td></tr>`;
     }
     });
     h+='</tbody></table></div>';
   });
+  h+=`<div class="qs-semana" style="margin:4px 0 10px"><div style="font-size:16px;font-weight:700;margin:6px 0">Horários e hora extra</div>
+    <table style="border-collapse:collapse;width:640px"><thead><tr>`+['Função','Entrada','Almoço','Saída','Hora normal','Hora extra (+'+c.adicional+'%)'].map((t,k)=>`<th style="${th};${k?'':'text-align:left'}">${t}</th>`).join('')+`</tr></thead><tbody>`+
+    c.horarios.map(x=>`<tr><td style="${td};text-align:left;font-weight:600">${esc(x.funcao)}</td><td style="${td}">${x.entrada}</td><td style="${td}">${x.almoco/60} h</td><td style="${td};font-weight:700">${x.saida}</td><td style="${td}">${brl2(x.valorHora)}</td><td style="${td};font-weight:700">${brl2(x.valorHE)}</td></tr>`).join('')+
+    `</tbody></table><div style="font-size:11px;color:#5b676e;margin-top:4px">${esc(c.notaHE)}</div></div>`;
   h+=`<div style="font-size:12px;margin-top:6px">${esc(c.legenda)}</div>
     <div style="font-size:11px;color:#5b676e;margin-top:4px">${esc(c.rodape)}</div></div>`;
   return h;
@@ -596,8 +660,8 @@ async function gerarExcelQuadro(q,c){
   const wb=new ExcelJS.Workbook();wb.creator='Escala 5x2 do Açougue';wb.created=new Date();
   const ws=wb.addWorksheet('Escala',{pageSetup:{paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,
     margins:{left:0.4,right:0.4,top:0.5,bottom:0.5,header:0.2,footer:0.2}}});
-  ws.columns=[{width:24},{width:15},...DIAS.map(()=>({width:11})),{width:9}];
-  const ult=10,borda={style:'thin',color:{argb:'FF9AA6AC'}},bordas={top:borda,left:borda,bottom:borda,right:borda};
+  ws.columns=[{width:22},{width:14},{width:15},...DIAS.map(()=>({width:11})),{width:12}];
+  const ult=11,borda={style:'thin',color:{argb:'FF9AA6AC'}},bordas={top:borda,left:borda,bottom:borda,right:borda};
   const linhaMesclada=(txt,fonte,altura)=>{const r=ws.addRow([txt]);ws.mergeCells(r.number,1,r.number,ult);r.getCell(1).font=fonte;if(altura)r.height=altura;return r};
   linhaMesclada(c.titulo,{bold:true,size:16,color:{argb:'FF1B2226'}},24);
   linhaMesclada(c.periodo,{size:12});
@@ -605,25 +669,33 @@ async function gerarExcelQuadro(q,c){
   ws.addRow([]);
   q.forEach(sem=>{
     const t=linhaMesclada(`Semana ${sem.n} · ${sem.de} a ${sem.ate}`,{bold:true,size:12,color:{argb:'FF8A1C2B'}});
-    const cab=ws.addRow(['Nome','Função',...sem.dias.map(d=>d.dia+' '+d.data),'Horas']);
+    const cab=ws.addRow(['Nome','Função','Horário',...sem.dias.map(d=>d.dia+' '+d.data),'Horas']);
     cab.eachCell(cel=>{cel.font={bold:true,color:{argb:'FFFFFFFF'}};cel.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF1B2226'}};cel.alignment={horizontal:'center',vertical:'middle',wrapText:true};cel.border=bordas});
     cab.getCell(1).alignment={horizontal:'left',vertical:'middle'};cab.getCell(2).alignment={horizontal:'left',vertical:'middle'};
     sem.grupos.forEach(gr=>{gr.linhas.forEach(l=>{
-      const r=ws.addRow([l.nome,gr.funcao,...l.cel.map(x=>ROTULO[x]),l.horas]);
+      const r=ws.addRow([l.nome,gr.funcao,gr.horario,...l.cel.map(x=>ROTULO[x]),l.horas]);
       r.eachCell((cel,col)=>{cel.border=bordas;cel.alignment={horizontal:col<=2?'left':'center',vertical:'middle'}});
       r.getCell(1).font={bold:true};
-      l.cel.forEach((x,k)=>{const cel=r.getCell(3+k);
+      l.cel.forEach((x,k)=>{const cel=r.getCell(4+k);
         if(x==='F'||x==='FD'){cel.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFF6E6E8'}};cel.font={bold:true,color:{argb:'FF8A1C2B'}}}
         else if(x==='X'){cel.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFE4E8EA'}};cel.font={color:{argb:'FF5B676E'}}}});
     });
     if(gr.falta.some(v=>v>0)){
-      const r=ws.addRow(['Diarista',gr.funcao,...gr.falta.map(maisDiarista),totalDiarias(gr.falta)]);
+      const r=ws.addRow(['Diarista',gr.funcao,gr.horario,...gr.falta.map(maisDiarista),totalDiarias(gr.falta)]);
       r.eachCell({includeEmpty:true},(cel,col)=>{cel.border=bordas;cel.alignment={horizontal:col<=2?'left':'center',vertical:'middle'};
-        cel.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFDF3D8'}};cel.font={bold:col!==2&&col!==10,color:{argb:'FF7A4B00'}}});
+        cel.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFDF3D8'}};cel.font={bold:col!==2&&col!==3&&col!==11,color:{argb:'FF7A4B00'}}});
     }
     });
     ws.addRow([]);
   });
+  linhaMesclada('Horários e hora extra',{bold:true,size:12,color:{argb:'FF8A1C2B'}});
+  const cabH=ws.addRow(['Função','Entrada','Almoço','Saída','Hora normal','Hora extra (+'+c.adicional+'%)']);
+  cabH.eachCell(cel=>{cel.font={bold:true,color:{argb:'FFFFFFFF'}};cel.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF1B2226'}};cel.alignment={horizontal:'center',vertical:'middle',wrapText:true};cel.border=bordas});
+  c.horarios.forEach(x=>{const r=ws.addRow([x.funcao,x.entrada,x.almoco/60+' h',x.saida,Math.round(x.valorHora*100)/100,Math.round(x.valorHE*100)/100]);
+    r.eachCell((cel,col)=>{cel.border=bordas;cel.alignment={horizontal:col===1?'left':'center',vertical:'middle'};if(col>=5)cel.numFmt='"R$" #,##0.00'});
+    r.getCell(1).font={bold:true};r.getCell(4).font={bold:true};r.getCell(6).font={bold:true}});
+  linhaMesclada(c.notaHE,{size:9,color:{argb:'FF5B676E'}});
+  ws.addRow([]);
   linhaMesclada(c.legenda,{size:10});
   linhaMesclada(c.rodape,{size:9,italic:true,color:{argb:'FF5B676E'}});
   const buf=await wb.xlsx.writeBuffer();
@@ -749,6 +821,7 @@ function renderEscala(){
   $('sched').innerHTML=tabelaSemana(res,S.equipe,semanaSel);
   if(!$('report').hidden)renderRelatorio();
   if(!$('exportPanel').hidden)atualizarPainelExport();
+  atualizarHorarios();
 }
 
 /* ---------- PDF ---------- */
