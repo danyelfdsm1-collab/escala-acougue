@@ -170,7 +170,7 @@ details summary{cursor:pointer;font-weight:600}
 
   <section class="panel export" id="exportPanel" hidden>
     <div class="panel-head"><h2>Exportar escala</h2><span class="tag">quadro para afixar</span></div>
-    <p class="note">Sai só o quadro da escala: nomes, funções, dias, folgas e horas. Custos, demanda e diaristas não entram. A escala de revezamento deve ficar em quadro visível, organizada por mês (CLT, art. 67, parágrafo único).</p>
+    <p class="note">Sai o quadro da escala: nomes, funções, dias, folgas e horas, e uma linha "Diarista" com +1 nos dias em que falta gente. Custos e demanda não entram. A escala de revezamento deve ficar em quadro visível, organizada por mês (CLT, art. 67, parágrafo único).</p>
     <div class="fields">
       <label class="full">Estabelecimento (opcional, sai no topo do quadro)
         <input id="exEstab" maxlength="80" placeholder="Ex.: Mercado do Bairro — Açougue" autocomplete="organization">
@@ -282,7 +282,7 @@ details summary{cursor:pointer;font-weight:600}
       </section>
     </div>
   </div>
-  <p class="versao" id="versaoApp">Versão 4 · 08/12/2026</p>
+  <p class="versao" id="versaoApp">Versão 5 · 08/12/2026</p>
 </div>
 
 <script>
@@ -505,15 +505,19 @@ $('btnAdd').onclick=()=>{const n=$('newName').value.trim()||'Sem nome';S.equipe.
 $('newName').addEventListener('keydown',e=>{if(e.key==='Enter')$('btnAdd').click()});
 $('btnReset').onclick=()=>{S=exemplo();syncFuncoes();save();semanaSel=0;montarForm();render()};
 /* ---------- exportar escala (quadro para afixar: PDF ou Excel) ---------- */
-// Só o quadro: nomes, funções, dias, folgas e horas. Sem custos, demanda nem diaristas.
+// Só o quadro: nomes, funções, dias, folgas e horas, mais a linha "Diarista" (+1) onde faltar gente.
+// Custos e demanda não entram.
 const ROTULO={T:'T',F:'FOLGA',FD:'FOLGA',X:'fechado'};
+const maisDiarista=v=>v>0?'+'+v:'';
+const totalDiarias=f=>{const t=f.reduce((a,b)=>a+b,0);return t?t+(t===1?' diária':' diárias'):''};
 function dataLonga(w,d){const x=new Date(S.inicio+'T12:00:00');x.setDate(x.getDate()+w*7+d);return x.toLocaleDateString('pt-BR')}
 function dadosQuadro(semanas){
   const turno=minutos(S.turno);
   return semanas.map(w=>{
     const s=ULTIMO.semanas[w];
-    const grupos=ROLES.map(r=>({funcao:r.nome,linhas:s.porFuncao[r.id].idx.map(i=>{
-      const g=s.grade[i];return{nome:S.equipe[i].nome,cel:g,horas:hhmm(g.filter(c=>c==='T').length*turno)}})})).filter(gr=>gr.linhas.length);
+    const grupos=ROLES.map(r=>({funcao:r.nome,falta:s.porFuncao[r.id].falta,linhas:s.porFuncao[r.id].idx.map(i=>{
+      const g=s.grade[i];return{nome:S.equipe[i].nome,cel:g,horas:hhmm(g.filter(c=>c==='T').length*turno)}})}))
+      .filter(gr=>gr.linhas.length||gr.falta.some(v=>v>0));
     return{n:w+1,de:dataLonga(w,0),ate:dataLonga(w,6),dias:DIAS.map((d,k)=>({dia:d,data:dataDia(w,k)})),grupos};
   });
 }
@@ -522,7 +526,7 @@ function cabecalhoQuadro(q){
   return{titulo:'Escala de revezamento'+(estab?' — '+estab:''),
     periodo:q.length>1?`De ${q[0].de} a ${q[q.length-1].ate} (${q.length} semanas)`:`Semana ${q[0].n}: ${q[0].de} a ${q[0].ate}`,
     jornada:`Jornada diária: ${hhmm(minutos(S.turno))}, mais o intervalo · Limite semanal: ${S.limite} h`,
-    legenda:'T = trabalha · FOLGA = repouso semanal remunerado · fechado = loja fechada',
+    legenda:'T = trabalha · FOLGA = repouso semanal remunerado · fechado = loja fechada · +1 = chamar 1 diarista nesse dia',
     rodape:'Quadro de escala de revezamento (CLT, art. 67, parágrafo único). Gerado em '+new Date().toLocaleDateString('pt-BR')+' pelo app Escala 5x2 do Açougue.'};
 }
 function nomeArquivo(q,ext){return 'escala-'+(q.length>1?q[0].de:'semana-'+q[0].n+'-'+q[0].de).replace(/\//g,'-')+'.'+ext}
@@ -543,11 +547,18 @@ function quadroHTML(q,c){
       <thead><tr><th style="${th};width:190px;text-align:left">Nome</th><th style="${th};width:120px;text-align:left">Função</th>`+
       sem.dias.map(d=>`<th style="${th}">${d.dia}<br><span style="font-weight:400">${d.data}</span></th>`).join('')+
       `<th style="${th};width:70px">Horas</th></tr></thead><tbody>`;
-    sem.grupos.forEach(gr=>gr.linhas.forEach(l=>{
+    sem.grupos.forEach(gr=>{gr.linhas.forEach(l=>{
       h+=`<tr><td style="${td};text-align:left;font-weight:600">${esc(l.nome)}</td><td style="${td};text-align:left">${esc(gr.funcao)}</td>`+
         l.cel.map(x=>`<td style="${td};background:${fundo[x]};color:${cor[x]};font-weight:${x==='T'?400:700}">${ROTULO[x]}</td>`).join('')+
         `<td style="${td}">${l.horas}</td></tr>`;
-    }));
+    });
+    if(gr.falta.some(v=>v>0)){
+      const dz='border:1px solid #9aa6ac;padding:6px 4px;text-align:center;font-size:13px;background:#fdf3d8;color:#7a4b00';
+      h+=`<tr><td style="${dz};text-align:left;font-weight:700">Diarista</td><td style="${dz};text-align:left">${esc(gr.funcao)}</td>`+
+        gr.falta.map(v=>`<td style="${dz};font-weight:700">${maisDiarista(v)}</td>`).join('')+
+        `<td style="${dz};font-size:11px">${totalDiarias(gr.falta)}</td></tr>`;
+    }
+    });
     h+='</tbody></table></div>';
   });
   h+=`<div style="font-size:12px;margin-top:6px">${esc(c.legenda)}</div>
@@ -597,14 +608,20 @@ async function gerarExcelQuadro(q,c){
     const cab=ws.addRow(['Nome','Função',...sem.dias.map(d=>d.dia+' '+d.data),'Horas']);
     cab.eachCell(cel=>{cel.font={bold:true,color:{argb:'FFFFFFFF'}};cel.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF1B2226'}};cel.alignment={horizontal:'center',vertical:'middle',wrapText:true};cel.border=bordas});
     cab.getCell(1).alignment={horizontal:'left',vertical:'middle'};cab.getCell(2).alignment={horizontal:'left',vertical:'middle'};
-    sem.grupos.forEach(gr=>gr.linhas.forEach(l=>{
+    sem.grupos.forEach(gr=>{gr.linhas.forEach(l=>{
       const r=ws.addRow([l.nome,gr.funcao,...l.cel.map(x=>ROTULO[x]),l.horas]);
       r.eachCell((cel,col)=>{cel.border=bordas;cel.alignment={horizontal:col<=2?'left':'center',vertical:'middle'}});
       r.getCell(1).font={bold:true};
       l.cel.forEach((x,k)=>{const cel=r.getCell(3+k);
         if(x==='F'||x==='FD'){cel.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFF6E6E8'}};cel.font={bold:true,color:{argb:'FF8A1C2B'}}}
         else if(x==='X'){cel.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFE4E8EA'}};cel.font={color:{argb:'FF5B676E'}}}});
-    }));
+    });
+    if(gr.falta.some(v=>v>0)){
+      const r=ws.addRow(['Diarista',gr.funcao,...gr.falta.map(maisDiarista),totalDiarias(gr.falta)]);
+      r.eachCell({includeEmpty:true},(cel,col)=>{cel.border=bordas;cel.alignment={horizontal:col<=2?'left':'center',vertical:'middle'};
+        cel.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFDF3D8'}};cel.font={bold:col!==2&&col!==10,color:{argb:'FF7A4B00'}}});
+    }
+    });
     ws.addRow([]);
   });
   linhaMesclada(c.legenda,{size:10});
