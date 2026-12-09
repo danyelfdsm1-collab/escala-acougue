@@ -432,7 +432,7 @@ document.addEventListener('input',ev=>{
   mudou();
 });
 document.addEventListener('change',ev=>{if(ev.target.dataset&&ev.target.dataset.fnome){montarForm();render()}});
-function funcMsg(txt){const m=$('funcMsg');if(m)m.textContent=txt}
+function funcMsg(txt){const m=$('funcMsg');if(m){m.textContent=txt;if(txt)m.scrollIntoView({block:'nearest',behavior:'smooth'})}}
 function inserirFuncao(){
   const nome=$('nfNome').value.trim();
   if(!nome){funcMsg('Digite o nome da função.');$('nfNome').focus();return}
@@ -450,11 +450,13 @@ document.addEventListener('click',ev=>{
   const t=ev.target.closest('button');if(!t)return;
   if(t.id==='btnAddFuncao'){inserirFuncao()}
   else if(t.dataset.delf){
-    const id=t.dataset.delf,f=ROLES.find(x=>x.id===id),n=S.equipe.filter(e=>e.funcao===id).length;
-    if(n){funcMsg(`Mude a função ou remova ${n===1?'o funcionário':'os '+n+' funcionários'} de "${f.nome}" antes de remover a função.`);return}
+    const id=t.dataset.delf,f=ROLES.find(x=>x.id===id),pessoas=S.equipe.filter(e=>e.funcao===id),n=pessoas.length;
     if(ROLES.length<=1){funcMsg('É preciso ter pelo menos uma função.');return}
+    // Função com gente: pede confirmação e remove a função junto com os funcionários dela
+    if(n&&!confirm(`A função "${f.nome}" tem ${n===1?'1 funcionário':n+' funcionários'}: ${pessoas.map(e=>e.nome).join(', ')}.\n\nRemover a função e ${n===1?'esse funcionário':'esses funcionários'}?`)){funcMsg('Nada foi removido.');return}
+    S.equipe=S.equipe.filter(e=>e.funcao!==id);
     S.funcoes=S.funcoes.filter(x=>x.id!==id);delete S.demanda[id];delete S.diaria[id];delete S.salario[id];
-    syncFuncoes();montarForm();mudou();funcMsg('Função "'+f.nome+'" removida.');
+    syncFuncoes();montarForm();mudou();funcMsg('Função "'+f.nome+'" removida'+(n?`, junto com ${n===1?'1 funcionário':n+' funcionários'}.`:'.'));
   }
   else if(t.dataset.del!==undefined){S.equipe.splice(+t.dataset.del,1);montarEquipe();mudou()}
   else if(t.dataset.add){const r=ROLES.find(x=>x.id===t.dataset.add);S.equipe.push({nome:'Novo '+r.nome.toLowerCase(),funcao:r.id,q:false});montarEquipe();mudou()}
