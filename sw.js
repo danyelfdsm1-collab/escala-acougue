@@ -1,7 +1,7 @@
 // Service worker do app "Escala 5x2 do Açougue".
 // Guarda os arquivos no aparelho para o app abrir sem internet.
 // Ao mudar qualquer arquivo do app, aumente a versão abaixo para os celulares baixarem a nova.
-const VERSAO = 'escala-acougue-v2';
+const VERSAO = 'escala-acougue-v3';
 
 const ARQUIVOS = [
   './',
@@ -17,7 +17,12 @@ const ARQUIVOS = [
 const EXTERNOS = ['cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
 self.addEventListener('install', (ev) => {
-  ev.waitUntil(caches.open(VERSAO).then((c) => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));
+  // 'reload' busca cada arquivo na rede, sem reaproveitar cópia antiga do navegador
+  ev.waitUntil(
+    caches.open(VERSAO)
+      .then((c) => c.addAll(ARQUIVOS.map((u) => new Request(u, { cache: 'reload' }))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (ev) => {
@@ -34,9 +39,10 @@ self.addEventListener('fetch', (ev) => {
   const url = new URL(req.url);
 
   // Página: tenta a internet primeiro (para pegar atualização) e cai no guardado se estiver sem sinal.
+  // 'no-store' ignora a cópia que o navegador guarda por até 10 min, para a versão nova chegar na hora.
   if (req.mode === 'navigate') {
     ev.respondWith(
-      fetch(req)
+      fetch(req.url, { cache: 'no-store', credentials: 'same-origin' })
         .then((r) => { const copia = r.clone(); caches.open(VERSAO).then((c) => c.put('./index.html', copia)); return r; })
         .catch(() => caches.match('./index.html'))
     );

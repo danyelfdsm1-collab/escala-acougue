@@ -62,6 +62,8 @@ button:hover{border-color:var(--accent)}
 button.primary{background:var(--accent);border-color:var(--accent);color:var(--surface)}
 button.link{border:none;background:none;color:var(--muted);padding:2px 6px;font-weight:500}
 button.link:hover{color:var(--bad)}
+button.link.perigo{background:var(--bad);color:var(--surface);border-radius:4px;padding:4px 8px;font-weight:700;white-space:nowrap}
+.versao{font-size:.75rem;color:var(--muted);text-align:center;margin:0}
 .scroll{overflow-x:auto;min-width:0}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 th,td{padding:4px 6px;text-align:center;border-bottom:1px solid var(--line)}
@@ -250,6 +252,7 @@ details summary{cursor:pointer;font-weight:600}
       </section>
     </div>
   </div>
+  <p class="versao" id="versaoApp">Versão 3 · 08/12/2026</p>
 </div>
 
 <script>
@@ -452,8 +455,14 @@ document.addEventListener('click',ev=>{
   else if(t.dataset.delf){
     const id=t.dataset.delf,f=ROLES.find(x=>x.id===id),pessoas=S.equipe.filter(e=>e.funcao===id),n=pessoas.length;
     if(ROLES.length<=1){funcMsg('É preciso ter pelo menos uma função.');return}
-    // Função com gente: pede confirmação e remove a função junto com os funcionários dela
-    if(n&&!confirm(`A função "${f.nome}" tem ${n===1?'1 funcionário':n+' funcionários'}: ${pessoas.map(e=>e.nome).join(', ')}.\n\nRemover a função e ${n===1?'esse funcionário':'esses funcionários'}?`)){funcMsg('Nada foi removido.');return}
+    // Função com gente: confirmação na própria tela (2º toque), sem caixa de diálogo,
+    // porque alguns navegadores de celular bloqueiam o confirm() sem avisar.
+    if(n&&t.dataset.confirmar!=='1'){
+      document.querySelectorAll('button[data-confirmar="1"]').forEach(b=>{b.dataset.confirmar='';b.textContent='Remover';b.classList.remove('perigo')});
+      t.dataset.confirmar='1';t.textContent='Confirmar remoção';t.classList.add('perigo');
+      funcMsg(`A função "${f.nome}" tem ${n===1?'1 funcionário':n+' funcionários'}: ${pessoas.map(e=>e.nome).join(', ')}. Toque em "Confirmar remoção" para remover a função e ${n===1?'esse funcionário':'esses funcionários'}. Para desistir, é só não tocar.`);
+      return; // sem prazo: o botão volta ao normal quando a tela é refeita (qualquer alteração)
+    }
     S.equipe=S.equipe.filter(e=>e.funcao!==id);
     S.funcoes=S.funcoes.filter(x=>x.id!==id);delete S.demanda[id];delete S.diaria[id];delete S.salario[id];
     syncFuncoes();montarForm();mudou();funcMsg('Função "'+f.nome+'" removida'+(n?`, junto com ${n===1?'1 funcionário':n+' funcionários'}.`:'.'));
@@ -713,7 +722,17 @@ montarForm();render();
 </script>
 <script>
 // Registra o service worker: guarda o app no aparelho para abrir sem internet
-if("serviceWorker" in navigator){window.addEventListener("load",()=>{navigator.serviceWorker.register("sw.js").catch(()=>{})})}
+// e recarrega sozinho quando chega versão nova (sem precisar fechar o app duas vezes)
+if("serviceWorker" in navigator){
+  const tinhaControle=!!navigator.serviceWorker.controller;let recarregou=false;
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{if(tinhaControle&&!recarregou){recarregou=true;location.reload()}});
+  window.addEventListener("load",()=>{
+    navigator.serviceWorker.register("sw.js").then(reg=>{
+      // ao voltar para o app (celular deixa aberto em segundo plano), procura atualização
+      document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")reg.update().catch(()=>{})});
+    }).catch(()=>{});
+  });
+}
 </script>
 </body>
 </html>
