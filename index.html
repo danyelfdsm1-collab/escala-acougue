@@ -301,7 +301,7 @@ details summary{cursor:pointer;font-weight:600}
       </section>
     </div>
   </div>
-  <p class="versao" id="versaoApp">Versão 7 · 08/12/2026</p>
+  <p class="versao" id="versaoApp">Versão 8 · 08/12/2026</p>
 </div>
 
 <script>
@@ -602,7 +602,7 @@ function quadroHTML(q,c){
   const th='border:1px solid #9aa6ac;padding:6px 4px;background:#1b2226;color:#fff;font-size:12px';
   const td='border:1px solid #9aa6ac;padding:6px 4px;text-align:center;font-size:13px';
   let h=`<div style="font-family:Inter,Arial,sans-serif;color:#1b2226;width:1050px;padding:4px">
-    <div style="border-bottom:3px solid #8a1c2b;padding-bottom:8px;margin-bottom:10px">
+    <div class="qs-bloco" style="border-bottom:3px solid #8a1c2b;padding-bottom:8px;margin-bottom:10px">
       <div style="font-size:24px;font-weight:700">${esc(c.titulo)}</div>
       <div style="font-size:14px;margin-top:2px">${esc(c.periodo)}</div>
       <div style="font-size:12px;color:#5b676e;margin-top:2px">${esc(c.jornada)}</div></div>`;
@@ -635,8 +635,8 @@ function quadroHTML(q,c){
     <div><div style="font-size:16px;font-weight:700;margin:6px 0">Valor da hora</div>`+
     tab(['Função','Hora normal','Hora extra (+'+c.adicional+'%)'],c.valores.map(x=>[{b:x.funcao},brl2(x.valorHora),{b:brl2(x.valorHE)}]),400)+`</div>
     <div style="font-size:11px;color:#5b676e;margin-top:4px;width:100%">${esc(c.notaHE)}</div></div>`;
-  h+=`<div style="font-size:12px;margin-top:6px">${esc(c.legenda)}</div>
-    <div style="font-size:11px;color:#5b676e;margin-top:4px">${esc(c.rodape)}</div></div>`;
+  h+=`<div class="qs-bloco" style="padding-top:2px"><div style="font-size:12px;margin-top:6px">${esc(c.legenda)}</div>
+    <div style="font-size:11px;color:#5b676e;margin-top:4px">${esc(c.rodape)}</div></div></div>`;
   return h;
 }
 async function gerarPDFQuadro(q,c){
@@ -649,7 +649,7 @@ async function gerarPDFQuadro(q,c){
       margin:[8,8,10,8],image:{type:'jpeg',quality:0.95},
       html2canvas:{scale:2,backgroundColor:'#ffffff',scrollX:0,scrollY:0},
       jsPDF:{unit:'mm',format:'a4',orientation:'landscape'},
-      pagebreak:{mode:['css','legacy'],avoid:['.qs-semana','tr']}
+      pagebreak:{mode:['css','legacy'],avoid:['.qs-semana','.qs-bloco','tr']}
     }).from(caixa.firstElementChild).outputPdf('blob');
   }finally{caixa.remove()}
 }
