@@ -1,7 +1,7 @@
 // Service worker do app "Escala 5x2 do Açougue".
 // Guarda os arquivos no aparelho para o app abrir sem internet.
 // Ao mudar qualquer arquivo do app, aumente a versão abaixo para os celulares baixarem a nova.
-const VERSAO = 'escala-acougue-v3';
+const VERSAO = 'escala-acougue-v4';
 
 const ARQUIVOS = [
   './',
@@ -16,11 +16,19 @@ const ARQUIVOS = [
 // Gerador de PDF e fontes vêm da internet; ficam guardados depois do primeiro uso.
 const EXTERNOS = ['cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
+// Geradores de PDF e de Excel: guardados já na instalação, para exportar sem internet.
+// Se a internet falhar nessa hora, o app instala assim mesmo e guarda depois do primeiro uso.
+const BIBLIOTECAS = [
+  'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js'
+];
+
 self.addEventListener('install', (ev) => {
   // 'reload' busca cada arquivo na rede, sem reaproveitar cópia antiga do navegador
   ev.waitUntil(
     caches.open(VERSAO)
-      .then((c) => c.addAll(ARQUIVOS.map((u) => new Request(u, { cache: 'reload' }))))
+      .then((c) => c.addAll(ARQUIVOS.map((u) => new Request(u, { cache: 'reload' })))
+        .then(() => Promise.all(BIBLIOTECAS.map((u) => c.add(u).catch(() => {})))))
       .then(() => self.skipWaiting())
   );
 });

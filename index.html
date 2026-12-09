@@ -64,6 +64,12 @@ button.link{border:none;background:none;color:var(--muted);padding:2px 6px;font-
 button.link:hover{color:var(--bad)}
 button.link.perigo{background:var(--bad);color:var(--surface);border-radius:4px;padding:4px 8px;font-weight:700;white-space:nowrap}
 .versao{font-size:.75rem;color:var(--muted);text-align:center;margin:0}
+fieldset.opts{border:1px solid var(--line);border-radius:4px;padding:8px 10px;margin:0;display:flex;flex-direction:column;gap:8px;min-width:0}
+fieldset.opts legend{font-size:.8rem;color:var(--muted);padding:0 4px}
+label.opt{flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:.9rem;cursor:pointer}
+input[type=radio]{width:18px;height:18px;flex:0 0 auto;accent-color:var(--accent);margin:0}
+.export{border-top:4px solid var(--accent)}
+a.botao{display:inline-block;font-weight:600;border-radius:4px;padding:8px 14px;text-decoration:none;background:var(--accent);color:var(--surface);border:1px solid var(--accent)}
 .scroll{overflow-x:auto;min-width:0}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 th,td{padding:4px 6px;text-align:center;border-bottom:1px solid var(--line)}
@@ -157,10 +163,34 @@ details summary{cursor:pointer;font-weight:600}
     <div class="toolbar">
       <span class="example" id="exampleBadge">Equipe de exemplo</span>
       <button id="btnReport" type="button" class="primary">Relatório</button>
-      <button id="btnCopy" type="button">Copiar escala (Excel)</button>
+      <button id="btnExport" type="button" aria-expanded="false" aria-controls="exportPanel">Exportar escala</button>
       <button id="btnReset" type="button" class="link">Restaurar exemplo</button>
     </div>
   </header>
+
+  <section class="panel export" id="exportPanel" hidden>
+    <div class="panel-head"><h2>Exportar escala</h2><span class="tag">quadro para afixar</span></div>
+    <p class="note">Sai só o quadro da escala: nomes, funções, dias, folgas e horas. Custos, demanda e diaristas não entram. A escala de revezamento deve ficar em quadro visível, organizada por mês (CLT, art. 67, parágrafo único).</p>
+    <div class="fields">
+      <label class="full">Estabelecimento (opcional, sai no topo do quadro)
+        <input id="exEstab" maxlength="80" placeholder="Ex.: Mercado do Bairro — Açougue" autocomplete="organization">
+      </label>
+      <fieldset class="opts"><legend>Formato</legend>
+        <label class="opt"><input type="radio" name="exFmt" value="pdf" checked> PDF (para imprimir)</label>
+        <label class="opt"><input type="radio" name="exFmt" value="xlsx"> Excel</label>
+      </fieldset>
+      <fieldset class="opts"><legend>Semanas</legend>
+        <label class="opt"><input type="radio" name="exSem" value="todas" checked> <span id="exTodasTxt">Todas as semanas</span></label>
+        <label class="opt"><input type="radio" name="exSem" value="atual"> <span id="exAtualTxt">Só a semana exibida</span></label>
+      </fieldset>
+    </div>
+    <div class="toolbar">
+      <button id="btnExportGo" type="button" class="primary">Gerar arquivo</button>
+      <button id="btnExportClose" type="button" class="link">Fechar</button>
+      <span class="pdf-msg" id="exMsg" role="status" aria-live="polite"></span>
+    </div>
+    <div class="toolbar" id="exResultado" hidden></div>
+  </section>
 
   <section class="report" id="report" hidden aria-live="polite"></section>
 
@@ -252,7 +282,7 @@ details summary{cursor:pointer;font-weight:600}
       </section>
     </div>
   </div>
-  <p class="versao" id="versaoApp">Versão 3 · 08/12/2026</p>
+  <p class="versao" id="versaoApp">Versão 4 · 08/12/2026</p>
 </div>
 
 <script>
@@ -474,18 +504,163 @@ document.addEventListener('click',ev=>{
 $('btnAdd').onclick=()=>{const n=$('newName').value.trim()||'Sem nome';S.equipe.push({nome:n,funcao:$('newRole').value,q:false});$('newName').value='';montarEquipe();mudou()};
 $('newName').addEventListener('keydown',e=>{if(e.key==='Enter')$('btnAdd').click()});
 $('btnReset').onclick=()=>{S=exemplo();syncFuncoes();save();semanaSel=0;montarForm();render()};
-$('btnCopy').onclick=async()=>{
-  const res=ULTIMO;const lin=[];
-  res.semanas.forEach((s,w)=>{
-    lin.push(['Semana '+(w+1)].concat(DIAS.map((d,k)=>d+' '+dataDia(w,k))).join('\t'));
-    ROLES.forEach(r=>{const pf=s.porFuncao[r.id];
-      pf.idx.forEach(i=>lin.push([S.equipe[i].nome+' ('+r.nome+')'].concat(s.grade[i]).join('\t')));
-      lin.push(['Diaristas '+r.nome].concat(pf.falta).join('\t'));});
-    lin.push('');
+/* ---------- exportar escala (quadro para afixar: PDF ou Excel) ---------- */
+// Só o quadro: nomes, funções, dias, folgas e horas. Sem custos, demanda nem diaristas.
+const ROTULO={T:'T',F:'FOLGA',FD:'FOLGA',X:'fechado'};
+function dataLonga(w,d){const x=new Date(S.inicio+'T12:00:00');x.setDate(x.getDate()+w*7+d);return x.toLocaleDateString('pt-BR')}
+function dadosQuadro(semanas){
+  const turno=minutos(S.turno);
+  return semanas.map(w=>{
+    const s=ULTIMO.semanas[w];
+    const grupos=ROLES.map(r=>({funcao:r.nome,linhas:s.porFuncao[r.id].idx.map(i=>{
+      const g=s.grade[i];return{nome:S.equipe[i].nome,cel:g,horas:hhmm(g.filter(c=>c==='T').length*turno)}})})).filter(gr=>gr.linhas.length);
+    return{n:w+1,de:dataLonga(w,0),ate:dataLonga(w,6),dias:DIAS.map((d,k)=>({dia:d,data:dataDia(w,k)})),grupos};
   });
-  const txt=lin.join('\n');
-  try{await navigator.clipboard.writeText(txt);$('btnCopy').textContent='Copiado'}catch(e){$('btnCopy').textContent='Não foi possível copiar'}
-  setTimeout(()=>$('btnCopy').textContent='Copiar escala (Excel)',1800);
+}
+function cabecalhoQuadro(q){
+  const estab=(S.estab||'').trim();
+  return{titulo:'Escala de revezamento'+(estab?' — '+estab:''),
+    periodo:q.length>1?`De ${q[0].de} a ${q[q.length-1].ate} (${q.length} semanas)`:`Semana ${q[0].n}: ${q[0].de} a ${q[0].ate}`,
+    jornada:`Jornada diária: ${hhmm(minutos(S.turno))}, mais o intervalo · Limite semanal: ${S.limite} h`,
+    legenda:'T = trabalha · FOLGA = repouso semanal remunerado · fechado = loja fechada',
+    rodape:'Quadro de escala de revezamento (CLT, art. 67, parágrafo único). Gerado em '+new Date().toLocaleDateString('pt-BR')+' pelo app Escala 5x2 do Açougue.'};
+}
+function nomeArquivo(q,ext){return 'escala-'+(q.length>1?q[0].de:'semana-'+q[0].n+'-'+q[0].de).replace(/\//g,'-')+'.'+ext}
+
+function quadroHTML(q,c){
+  const cor={T:'#1b2226',F:'#8a1c2b',FD:'#8a1c2b',X:'#5b676e'},fundo={T:'#ffffff',F:'#f6e6e8',FD:'#f6e6e8',X:'#e4e8ea'};
+  const th='border:1px solid #9aa6ac;padding:6px 4px;background:#1b2226;color:#fff;font-size:12px';
+  const td='border:1px solid #9aa6ac;padding:6px 4px;text-align:center;font-size:13px';
+  let h=`<div style="font-family:Inter,Arial,sans-serif;color:#1b2226;width:1050px;padding:4px">
+    <div style="border-bottom:3px solid #8a1c2b;padding-bottom:8px;margin-bottom:10px">
+      <div style="font-size:24px;font-weight:700">${esc(c.titulo)}</div>
+      <div style="font-size:14px;margin-top:2px">${esc(c.periodo)}</div>
+      <div style="font-size:12px;color:#5b676e;margin-top:2px">${esc(c.jornada)}</div></div>`;
+  q.forEach(sem=>{
+    h+=`<div class="qs-semana" style="margin-bottom:16px">
+      <div style="font-size:16px;font-weight:700;margin:6px 0">Semana ${sem.n} · ${sem.de} a ${sem.ate}</div>
+      <table style="border-collapse:collapse;width:100%;table-layout:fixed">
+      <thead><tr><th style="${th};width:190px;text-align:left">Nome</th><th style="${th};width:120px;text-align:left">Função</th>`+
+      sem.dias.map(d=>`<th style="${th}">${d.dia}<br><span style="font-weight:400">${d.data}</span></th>`).join('')+
+      `<th style="${th};width:70px">Horas</th></tr></thead><tbody>`;
+    sem.grupos.forEach(gr=>gr.linhas.forEach(l=>{
+      h+=`<tr><td style="${td};text-align:left;font-weight:600">${esc(l.nome)}</td><td style="${td};text-align:left">${esc(gr.funcao)}</td>`+
+        l.cel.map(x=>`<td style="${td};background:${fundo[x]};color:${cor[x]};font-weight:${x==='T'?400:700}">${ROTULO[x]}</td>`).join('')+
+        `<td style="${td}">${l.horas}</td></tr>`;
+    }));
+    h+='</tbody></table></div>';
+  });
+  h+=`<div style="font-size:12px;margin-top:6px">${esc(c.legenda)}</div>
+    <div style="font-size:11px;color:#5b676e;margin-top:4px">${esc(c.rodape)}</div></div>`;
+  return h;
+}
+async function gerarPDFQuadro(q,c){
+  if(!window.html2pdf)throw new Error('O gerador de PDF não carregou. Abra o app uma vez com internet e tente de novo.');
+  const caixa=document.createElement('div');
+  caixa.style.cssText='position:fixed;left:-20000px;top:0;background:#fff';
+  caixa.innerHTML=quadroHTML(q,c);document.body.appendChild(caixa);
+  try{
+    return await html2pdf().set({
+      margin:[8,8,10,8],image:{type:'jpeg',quality:0.95},
+      html2canvas:{scale:2,backgroundColor:'#ffffff',scrollX:0,scrollY:0},
+      jsPDF:{unit:'mm',format:'a4',orientation:'landscape'},
+      pagebreak:{mode:['css','legacy'],avoid:['.qs-semana','tr']}
+    }).from(caixa.firstElementChild).outputPdf('blob');
+  }finally{caixa.remove()}
+}
+let excelCarregando=null;
+function carregarExcelJS(){
+  if(window.ExcelJS)return Promise.resolve(window.ExcelJS);
+  if(!excelCarregando)excelCarregando=new Promise((ok,erro)=>{
+    const s=document.createElement('script');
+    s.src='https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
+    s.onload=()=>window.ExcelJS?ok(window.ExcelJS):erro(new Error('falha'));
+    s.onerror=()=>{excelCarregando=null;erro(new Error('O gerador de Excel não carregou. Conecte à internet e tente de novo.'))};
+    document.head.appendChild(s);
+  });
+  return excelCarregando;
+}
+async function gerarExcelQuadro(q,c){
+  const ExcelJS=await carregarExcelJS();
+  const wb=new ExcelJS.Workbook();wb.creator='Escala 5x2 do Açougue';wb.created=new Date();
+  const ws=wb.addWorksheet('Escala',{pageSetup:{paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,
+    margins:{left:0.4,right:0.4,top:0.5,bottom:0.5,header:0.2,footer:0.2}}});
+  ws.columns=[{width:24},{width:15},...DIAS.map(()=>({width:11})),{width:9}];
+  const ult=10,borda={style:'thin',color:{argb:'FF9AA6AC'}},bordas={top:borda,left:borda,bottom:borda,right:borda};
+  const linhaMesclada=(txt,fonte,altura)=>{const r=ws.addRow([txt]);ws.mergeCells(r.number,1,r.number,ult);r.getCell(1).font=fonte;if(altura)r.height=altura;return r};
+  linhaMesclada(c.titulo,{bold:true,size:16,color:{argb:'FF1B2226'}},24);
+  linhaMesclada(c.periodo,{size:12});
+  linhaMesclada(c.jornada,{size:10,color:{argb:'FF5B676E'}});
+  ws.addRow([]);
+  q.forEach(sem=>{
+    const t=linhaMesclada(`Semana ${sem.n} · ${sem.de} a ${sem.ate}`,{bold:true,size:12,color:{argb:'FF8A1C2B'}});
+    const cab=ws.addRow(['Nome','Função',...sem.dias.map(d=>d.dia+' '+d.data),'Horas']);
+    cab.eachCell(cel=>{cel.font={bold:true,color:{argb:'FFFFFFFF'}};cel.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF1B2226'}};cel.alignment={horizontal:'center',vertical:'middle',wrapText:true};cel.border=bordas});
+    cab.getCell(1).alignment={horizontal:'left',vertical:'middle'};cab.getCell(2).alignment={horizontal:'left',vertical:'middle'};
+    sem.grupos.forEach(gr=>gr.linhas.forEach(l=>{
+      const r=ws.addRow([l.nome,gr.funcao,...l.cel.map(x=>ROTULO[x]),l.horas]);
+      r.eachCell((cel,col)=>{cel.border=bordas;cel.alignment={horizontal:col<=2?'left':'center',vertical:'middle'}});
+      r.getCell(1).font={bold:true};
+      l.cel.forEach((x,k)=>{const cel=r.getCell(3+k);
+        if(x==='F'||x==='FD'){cel.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFF6E6E8'}};cel.font={bold:true,color:{argb:'FF8A1C2B'}}}
+        else if(x==='X'){cel.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFE4E8EA'}};cel.font={color:{argb:'FF5B676E'}}}});
+    }));
+    ws.addRow([]);
+  });
+  linhaMesclada(c.legenda,{size:10});
+  linhaMesclada(c.rodape,{size:9,italic:true,color:{argb:'FF5B676E'}});
+  const buf=await wb.xlsx.writeBuffer();
+  return new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+
+let exportURL=null;
+const exMsg=t=>{$('exMsg').textContent=t};
+function atualizarPainelExport(){
+  const n=+S.semanas;
+  $('exTodasTxt').textContent=`Todas as semanas (${n}: ${dataLonga(0,0)} a ${dataLonga(n-1,6)})`;
+  $('exAtualTxt').textContent=`Só a semana exibida (semana ${semanaSel+1}: ${dataLonga(semanaSel,0)} a ${dataLonga(semanaSel,6)})`;
+  $('exEstab').value=S.estab||'';
+}
+$('btnExport').onclick=()=>{
+  const p=$('exportPanel'),abrir=p.hidden;p.hidden=!abrir;$('btnExport').setAttribute('aria-expanded',String(abrir));
+  if(abrir){atualizarPainelExport();exMsg('');$('exResultado').hidden=true;p.scrollIntoView({behavior:'smooth',block:'start'})}
+};
+$('btnExportClose').onclick=()=>{$('exportPanel').hidden=true;$('btnExport').setAttribute('aria-expanded','false')};
+$('exEstab').addEventListener('input',ev=>{S.estab=ev.target.value;save()});
+$('btnExportGo').onclick=async()=>{
+  const btn=$('btnExportGo'),fmt=document.querySelector('input[name=exFmt]:checked').value;
+  const semanas=document.querySelector('input[name=exSem]:checked').value==='atual'?[semanaSel]:ULTIMO.semanas.map((_,w)=>w);
+  const q=dadosQuadro(semanas),c=cabecalhoQuadro(q),nome=nomeArquivo(q,fmt);
+  const tipo=fmt==='pdf'?'application/pdf':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  btn.disabled=true;$('exResultado').hidden=true;exMsg(fmt==='pdf'?'Gerando PDF…':'Gerando Excel…');
+  let blob;
+  try{blob=fmt==='pdf'?await gerarPDFQuadro(q,c):await gerarExcelQuadro(q,c)}
+  catch(e){exMsg(e&&e.message&&e.message.length>10?e.message:'Não foi possível gerar o arquivo.')}
+  finally{btn.disabled=false}
+  if(!blob)return;
+  if(exportURL)URL.revokeObjectURL(exportURL);
+  exportURL=URL.createObjectURL(blob);
+  const dl=await DL;
+  if(dl){
+    try{await dl.save({filename:nome,data:blob});exMsg('Arquivo salvo: '+nome)}
+    catch(e){exMsg(e&&e.code==='declined'?'Download cancelado.':'Não foi possível salvar nesta tela.')}
+    return;
+  }
+  const toque=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
+  if(!toque){
+    const a=document.createElement('a');a.href=exportURL;a.download=nome;document.body.appendChild(a);a.click();a.remove();
+    exMsg('Arquivo baixado: '+nome);return;
+  }
+  // Celular: botões com toque novo (o navegador exige um toque para baixar ou compartilhar)
+  const arq=new File([blob],nome,{type:tipo});
+  const podeCompart=!!(navigator.canShare&&navigator.canShare({files:[arq]}));
+  const r=$('exResultado');
+  r.innerHTML=`<a class="botao" href="${exportURL}" download="${esc(nome)}">Baixar arquivo</a>`+(podeCompart?'<button type="button" id="btnExShare">Compartilhar (WhatsApp, impressora…)</button>':'');
+  r.hidden=false;exMsg('Pronto: '+nome);
+  if(podeCompart)$('btnExShare').onclick=async()=>{
+    try{await navigator.share({files:[arq],title:c.titulo})}
+    catch(e){if(!e||e.name!=='AbortError')exMsg('Não foi possível compartilhar. Use "Baixar arquivo".')}
+  };
 };
 
 /* ---------- saída ---------- */
@@ -556,6 +731,7 @@ function renderEscala(){
     return `<button type="button" data-w="${w}" aria-pressed="${w===semanaSel}">Sem. ${w+1} - ${f}D</button>`}).join('');
   $('sched').innerHTML=tabelaSemana(res,S.equipe,semanaSel);
   if(!$('report').hidden)renderRelatorio();
+  if(!$('exportPanel').hidden)atualizarPainelExport();
 }
 
 /* ---------- PDF ---------- */
